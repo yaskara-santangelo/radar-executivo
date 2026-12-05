@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {runInNewContext}=require('node:vm');
-const {seed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails}=require('../static/app.js');
+const {seed,blisSeed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails,pointCounts,exceptionState,exceptionScope,outdatedNorms,normImpact,generateAlerts}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -42,10 +42,13 @@ test('old browser data adopts corrected excerpts without losing imports or revie
   const imported={id:'custom',client:'new',clauses:[{id:'p0',text:'Documento importado'}]};
   saved.contracts.push(imported);
   saved.clients.push({id:'new',name:'Cliente local'});
-  assert.equal(loadDatabase(saved).version,2);
+  const migrated=loadDatabase(saved,'2026-12-07');
+  assert.equal(migrated.version,3);
   assert.deepEqual([removed.clause,removed.resolved,removed.resolvedAt],['garantia',true,'2026-12-05']);
   assert.equal(annex.clause,'objeto');
-  assert.deepEqual(loadDatabase(saved).contracts.at(-1),imported);
+  assert.deepEqual(migrated.contracts.at(-1),{...imported,amountPeriod:'mensal',reviewStatus:'Não revisado'});
+  assert.equal(migrated.alerts.find(a=>a.id==='a8').resolved,true);
+  assert.equal(migrated.contracts.filter(c=>c.client==='alfa').length,6);
   assert.deepEqual(saved.clients.at(-1),{id:'new',name:'Cliente local'});
   assert.equal(contract.clauses.filter(cl=>cl.id==='garantia').length,1);
 });
@@ -355,13 +358,14 @@ test('explicit review points about a clause value include its open payment alert
 });
 
 test('a factual question mentioning review points cites the fact and adds the alert',()=>{
-  const payment=seed().contracts.find(c=>c.id==='ct6');
+  const {contracts,alerts}=seed();
+  const payment=contracts.find(c=>c.id==='ct6');
   for(const question of [
     'Para os pontos de revisão, qual é o valor mensal da cláusula 2?',
     'Qual é o valor mensal da cláusula 2 e quais são os pontos de revisão?',
     'Na cláusula 2, para os pontos de revisão, qual é o valor mensal?',
   ]){
-    const html=answer(question,payment);
+    const html=answer(question,payment,alerts.filter(a=>a.contract===payment.id));
     assert.match(html,/O valor mensal será de R\$ 24\.000/);
     assert.match(html,/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
     assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
@@ -403,12 +407,12 @@ test('mixed deadline questions use normal deadline evidence and only the named c
 
 test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
   const c=seed().contracts[5];
-  const review=answer('Quais pontos precisam de revisão?',c);
+  const alerts=seed().alerts.filter(a=>a.contract===c.id);
+  const review=answer('Quais pontos precisam de revisão?',c,alerts);
   assert.match(review,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
   assert.match(review,/Fonte: Cláusula 2 · CT-2026-006/);
   assert.match(answer('O que mudou na cláusula 2?',c),/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
   const clause=c.clauses.find(cl=>cl.id==='pagamento');
-  const alerts=seed().alerts.filter(a=>a.contract===c.id);
   assert.match(reviewClause(clause,alerts,true,alerts.find(a=>a.id==='a4')),/Trecho do alerta/);
   assert.match(reviewClause(clause,alerts,true,null),/Trecho citado/);
 });
@@ -627,9 +631,76 @@ test('mobile navigation exposes its open state and restores or moves focus',()=>
   assert.match(app.innerHTML,/aria-expanded="false"/);
   assert.equal(focused,'main');
   assert.deepEqual(scroll,[0,0]);
-  const client=seed().clients[0];
+  const client=blisSeed().clients[0];
   click('client',{id:client.id});
   assert.match(app.innerHTML,/<h1>Contratos<\/h1>/);
   assert.ok(app.innerHTML.includes(`value="${client.id}" selected`));
   assert.equal(focused,'main');
+});
+
+const demoDay='2026-12-07';
+test('BLIS II demo links 36 checked excerpts to six contracts, positions, exceptions and legal norms',()=>{
+  const db=loadDatabase(null,demoDay);
+  assert.deepEqual(db.contracts.map(c=>c.supplier),['Nuvem Clara','Embalix','Frio Sul','DataGuard','Grão Bom','Pixel']);
+  assert.ok(db.contracts.every(c=>c.amountPeriod==='anual'&&c.reviewDeadline));
+  assert.equal(sumAmounts(db.contracts,'anual'),9600000);
+  assert.equal(sumAmounts([...db.contracts,{amount:1000,amountPeriod:'mensal'}]),801000);
+  assert.deepEqual([db.positions.length,db.exceptions.length,db.norms.length],[6,5,6]);
+  assert.deepEqual(pointCounts(db),{checked:36,compliant:20,flagged:10});
+  assert.equal(db.alerts.length,10);
+  for(const point of db.points){
+    assert.ok(db.contracts.find(c=>c.id===point.contract).clauses.find(c=>c.id===point.clause).text);
+    const position=db.positions.find(p=>p.id===point.position);
+    assert.ok(position&&position.norms.every(id=>db.norms.some(n=>n.id===id)));
+    if(point.exception)assert.equal(db.exceptions.find(e=>e.id===point.exception).position,position.id);
+  }
+  const impact=normImpact(db,'L14905');
+  assert.deepEqual([impact.positions.length,impact.clauses.length,impact.exceptions.length,impact.contracts.length],[1,1,1,6]);
+});
+test('BLIS II generates contextual alerts and recalculates when linked inputs change',()=>{
+  const db=blisSeed(demoDay);
+  const alertsFor=name=>generateAlerts(db,demoDay).filter(a=>db.contracts.find(c=>c.id===a.contract).supplier===name);
+  assert.ok(alertsFor('Embalix').some(a=>a.norms.includes('LC214')&&a.recipient==='João Tanaka'&&/Não rejeite ainda/.test(a.suggestion)));
+  const pixel=alertsFor('Pixel').find(a=>a.exception==='E2');
+  assert.deepEqual(pixel.approvalChance,{estimate:33,low:11,high:60});
+  const expired=alertsFor('DataGuard').find(a=>a.exception==='E3');
+  assert.ok(expired.norms.includes('ANPD15'));
+  assert.equal(expired.recipient,'Helena Lins');
+  assert.match(expired.description,/venceu/);
+  assert.match(expired.description,/alterada após a revisão/);
+  const review=alertsFor('Embalix').find(a=>a.confirmReading);
+  db.points.find(p=>p.id===review.point).acceptance='advogado';
+  assert.ok(!alertsFor('Embalix').some(a=>a.confirmReading));
+  db.positions.find(p=>p.id==='P-TRIB').lastReviewed='2025-01-16';
+  assert.ok(!alertsFor('Embalix').some(a=>a.norms.includes('LC214')));
+  db.contracts.find(c=>c.supplier==='Pixel').supplierCategory='TI';
+  assert.ok(!alertsFor('Pixel').some(a=>a.exception==='E2'));
+});
+test('exceptions use calendar-day boundaries and compare like-for-like contract periods',()=>{
+  const db=blisSeed(demoDay),entry=db.exceptions.find(e=>e.id==='E2');
+  assert.equal(exceptionState({validUntil:'2027-01-07'},demoDay).kind,'valid');
+  assert.equal(exceptionState({validUntil:'2027-01-06'},demoDay).label,'Vencendo em 30 dias');
+  assert.equal(exceptionState({validUntil:demoDay},demoDay).kind,'expiring');
+  assert.equal(exceptionState({validUntil:'2026-12-06'},demoDay).kind,'expired');
+  const contract={client:'alfa',supplierCategory:'TI',amount:500000,amountPeriod:'anual'};
+  assert.equal(exceptionScope(entry,contract),true);
+  assert.equal(exceptionScope(entry,{...contract,amountPeriod:'mensal'}),false);
+  assert.equal(exceptionScope(entry,{...contract,supplierCategory:'marketing'}),false);
+  assert.equal(exceptionScope(entry,{...contract,amount:null}),false);
+  assert.equal(outdatedNorms(db.positions[0],db.norms).length,1);
+});
+test('BLIS II reload preserves reviewed alert history and imports annual metadata',()=>{
+  const db=blisSeed(demoDay),resolved=db.alerts.find(a=>a.confirmReading);
+  Object.assign(resolved,{resolved:true,resolvedAt:demoDay});
+  db.points.find(p=>p.id===resolved.point).acceptance='advogado';
+  const restored=loadDatabase(JSON.parse(JSON.stringify(db)),'2026-12-08');
+  assert.deepEqual(restored.alerts.find(a=>a.id===resolved.id),JSON.parse(JSON.stringify(resolved)));
+  assert.equal(pointCounts(restored).flagged,9);
+  let id=0;
+  const {contract}=prepareImport(restored,{text:'Cláusula 1. Fornecimento de produtos.',title:'Insumos',client:'alfa',
+    amount:90000,amountPeriod:'anual',supplier:'Fornecedor fictício',supplierCategory:'insumos',reviewDeadline:demoDay},demoDay,()=>String(++id));
+  assert.equal(contract.reviewStatus,'Não revisado');
+  assert.equal(contract.supplierCategory,'insumos');
+  assert.equal(contract.reviewDeadline,demoDay);
+  assert.match(importReminderDetails(contract,'Alfa Alimentos'),/Valor anual/);
 });

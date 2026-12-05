@@ -71,6 +71,27 @@
 }
 .review-destinations{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:9px}
 .clause-previous{border-top:1px solid var(--border);margin-top:10px;padding-top:8px;font-size:11px}
+.blis-summary{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 18px;margin-bottom:16px}
+.blis-summary p{margin:2px 0 0;color:var(--muted)}
+.blis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
+.blis-card{padding:18px;scroll-margin-top:72px}
+.blis-card-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.blis-card h2{margin:0;font-size:17px}
+.blis-card dl{margin:14px 0 0;display:grid;gap:8px}
+.blis-card dl>div{display:grid;grid-template-columns:minmax(85px,31%) minmax(0,1fr);gap:10px;align-items:baseline}
+.blis-card dt,.blis-excerpt{color:var(--muted)}
+.blis-card dd{margin:0;overflow-wrap:anywhere}
+.blis-card dd .text-btn,.blis-alert-context .text-btn{margin-right:8px;text-align:left;white-space:normal}
+.blis-excerpt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:11px}
+.blis-alert-context{margin:12px 0}
+.blis-alert-context h4{margin:12px 0 5px}
+.blis-alert-context ol{list-style:none;margin:0 0 6px;padding:0;border-left:2px solid var(--border)}
+.blis-alert-context li{padding-left:9px;margin-bottom:4px}
+.contract-points{border-top:1px solid var(--border);padding:10px 0}
+.contract-points summary{cursor:pointer;font-weight:600}
+.contract-points ul{padding-left:18px}
+.contract-points li{margin:5px 0}
+.contract-points li>span:not(.badge){color:var(--muted);font-size:11px}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 .storage-warning{display:flex;align-items:flex-start;gap:9px;background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber);border-radius:var(--radius);padding:12px;margin-bottom:20px;font-size:11px}.storage-warning>.icon{width:15px;height:15px;margin-top:2px}
 @media print{.sidebar,.topbar,.demo-notice,.heading-actions,footer,.toolbar,.request-link,#toast{display:none!important}.app-shell{margin:0}main{padding:0}.panel,.stat-card{break-inside:avoid}.table-scroll{overflow:visible}.overlay-backdrop{position:static;background:none;padding:0}.document-dialog{max-height:none;height:auto}.document-body{overflow:visible}.document-toolbar{display:none}.document-pages{padding:0}.review-sidebar{display:none}.document-page{border:0}body.modal-open #app{display:none}}
