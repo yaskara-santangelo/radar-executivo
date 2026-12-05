@@ -143,6 +143,22 @@ test('an ordinal Parte heading with an unpunctuated title ends the clause',()=>{
   assert.match(answer('Qual é o prazo?',c),/20 de abril de 2026/);
 });
 
+test('a section-like line with a sentence verb or a date remains within the clause',()=>{
+  for(const text of [
+    'Parte II do Anexo deverá ser entregue até 15 de março de 2026.',
+    'Parte II do Anexo será entregue em até 15 dias.',
+    'Parte II do Anexo: entrega até 15/03/2026.',
+  ]){
+    const c={...letter,clauses:[
+      {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.'},
+      {id:'p1',title:'Trecho 2',text},
+    ]};
+    const html=answer('Qual é o prazo da cláusula 2?',c);
+    assert.ok(html.includes(text));
+    assert.deepEqual(sources(html),['p1']);
+  }
+});
+
 test('clause changes cite the recorded before and after text without claiming to compare versions',()=>{
   const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
   assert.match(html,/O Radar não tem outra versão/);

@@ -153,9 +153,8 @@ function renderOverlay(){
 const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao mostre fale pode preciso quero saber contrato documento carta favor explique todos todas quem mudou clausula prazo prazos vence vencimento risco riscos partes obrigacao obrigacoes multa multas penalidade penalidades sancao sancoes consequencia consequencias data termina alteracao mudanca anterior versao deve dias previstos previstas envolvidas aplicavel aplicaveis'.split(' '));
 const clauseReference=/\bclausulas?\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)(?!\d|\.\d)|(?<![\w.])(\d+(?:\.\d+)*)[ªº]?\s+clausula\b/g;
 const clauseHeading=/^\s*(?:clausula\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)|(\d+(?:\.\d+)*)(?=[.)-](?!\d)|\s+[–—-]))/;
-const sectionHeading=String.raw`(?:(?:anexos?|ap[eê]ndice|adendo|se[cç][aã]o|cap[ií]tulo|t[ií]tulo)\b(?:[ \t]+(?:[ivxlcdm]+|\d+(?:\.\d+)*|[a-z])\b|[ \t]*(?=[.:–—-]|$))|parte\b(?:[ \t]+(?:[ivxlcdm]+|\d+|[a-z]))?[ \t]*(?=[.:–—-]|$)|parte[ \t]+(?:[ivxlcdm]+|\d+)[ \t]+(?:de|da|das|do|dos)\b)`;
-const startsSection=new RegExp('^'+sectionHeading,'i');
-const sectionBreak=new RegExp('\\n(?=[ \\t]*'+sectionHeading+')','im');
+const sectionPrefix=/^(?:(?:anexos?|apendice|adendo|secao|capitulo|titulo)\b(?:[ \t]+(?:[ivxlcdm]+|\d+(?:\.\d+)*|[a-z])\b|[ \t]*(?=[.:–—-]|$))|parte\b(?:[ \t]+(?:[ivxlcdm]+|\d+)\b|(?:[ \t]+[a-z])?[ \t]*(?=[.:–—-]|$)))/;
+const sentenceVerb=/\b(?:deve(?:m|ra|rao|ria|riam)?|sera(?:o)?|fica(?:m|ra|rao)?|pod(?:e|em|era|erao)|ocorre(?:m|ra|rao)|foi|foram|sao|consta(?:m)?|estabelece(?:m)?|aplica(?:m)?-se)\b/;
 const sentences=new Intl.Segmenter('pt-BR',{granularity:'sentence'});
 const months='janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
 const datePattern=new RegExp(String.raw`\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})([/.-])(\d{1,2})\5(\d{4})|(\d{1,2})(?:[º°]|o)?\s+de\s+(${months.join('|')})(?:\s+de|\s*,)?\s+(\d{4}))\b`,'g');
@@ -169,6 +168,22 @@ function dateMentions(text){
   });
 }
 const datesIn=text=>dateMentions(text).map(mention=>mention.value);
+function isSectionHeading(line){
+  const text=norm(line.trim());
+  return text.length<=100&&sectionPrefix.test(text)&&!sentenceVerb.test(text)&&!text.match(datePattern);
+}
+function sectionParts(text){
+  const lines=text.split('\n');
+  const parts=[];
+  let start=0;
+  for(let i=1;i<lines.length;i++){
+    if(!isSectionHeading(lines[i]))continue;
+    parts.push(lines.slice(start,i).join('\n'));
+    start=i;
+  }
+  parts.push(lines.slice(start).join('\n'));
+  return parts;
+}
 function clauseNumber(cl){
   const heading=norm(/^Trecho \d+$/.test(cl.title)?cl.text:cl.title).match(clauseHeading);
   return cl.number??(heading&&(heading[1]||heading[2]));
@@ -176,9 +191,9 @@ function clauseNumber(cl){
 function documentClauses(c){
   if(!c.imported)return c.clauses;
   let number=null;
-  return c.clauses.flatMap(cl=>cl.text.split(sectionBreak).map(text=>{
+  return c.clauses.flatMap(cl=>sectionParts(cl.text).map(text=>{
     const part={...cl,text};
-    number=startsSection.test(text.trimStart().split('\n',1)[0])?null:clauseNumber(part)||number;
+    number=isSectionHeading(text.trimStart().split('\n',1)[0])?null:clauseNumber(part)||number;
     return number?{...part,number}:part;
   }));
 }
