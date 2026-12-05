@@ -716,3 +716,16 @@ test('a lawyer can reopen a confirmed low-confidence reading after reload',()=>{
   assert.equal(pointCounts(reopened).flagged,10);
   assert.equal(reopened.contracts.find(c=>c.id===alert.contract).timeline.at(-1).title,'Revisão reaberta');
 });
+
+test('migration keeps the existing Alfa client unambiguous in the import selector',()=>{
+  const original=seed(),existing={id:'c-alfa-local',name:'ALFA ALIMENTOS'};
+  original.clients.push(existing);
+  const migrated=loadDatabase(original,demoDay);
+  assert.equal(migrated.clients.find(c=>c.id==='alfa').name,'Alfa Alimentos (demonstração)');
+  assert.deepEqual(migrated.clients.find(c=>c.id===existing.id),existing);
+  assert.equal(migrated.contracts.filter(c=>c.client==='alfa').length,6);
+  let id=0;
+  const {contract}=prepareImport(migrated,{text:'Cláusula 1. Fornecimento de produtos.',title:'Insumos',client:'new',
+    newName:'Alfa Alimentos'},demoDay,()=>String(++id));
+  assert.equal(contract.client,existing.id);
+});

@@ -232,6 +232,13 @@ function loadDatabase(saved,today=localDay()){
   if(saved.version===1)updateReviewSources(saved);
   if(saved.version===2){
     const sample=blisSeed(today);
+    const demoClient=sample.clients[0];
+    const names=new Set(saved.clients.map(c=>norm(c.name.trim())));
+    if(names.has(norm(demoClient.name))){
+      const label=demoClient.name+' (demonstração)';
+      demoClient.name=label;
+      for(let n=2;names.has(norm(demoClient.name));n++)demoClient.name=label+' '+n;
+    }
     return {...sample,clients:[...sample.clients,...saved.clients],
       contracts:[...sample.contracts,...saved.contracts.map(c=>({...c,amountPeriod:'mensal',reviewStatus:c.reviewed?'Revisado':'Não revisado'}))],
       alerts:[...saved.alerts,...sample.alerts]};
