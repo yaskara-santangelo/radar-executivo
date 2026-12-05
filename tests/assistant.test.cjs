@@ -70,6 +70,12 @@ test('event searches match import and receipt gender variations in existing port
   }
   assert.match(answer('Quando a carta foi recebida?',seed().contracts[0]),/24 de nov/);
 });
+test('answers preserve the matching text at the end of imported chunks',()=>{
+  const c={id:'x',code:'X',imported:true,timeline:[],clauses:[{id:'p0',title:'Trecho 1',text:'Contexto do documento. '.repeat(100)+'Assinado em 15 de janeiro de 2026.'}]};
+  const html=answer('Quando o contrato foi assinado?',c);
+  assert.ok(c.clauses[0].text.length>1800);assert.match(html,/15 de janeiro de 2026/);
+  assert.match(html,/data-clause="p0"/);
+});
 test('a stale tab cannot overwrite a newer stored portfolio',()=>{
   let stored=null;const storage={getItem:()=>stored,setItem:(_key,value)=>stored=value};
   const first=saveSnapshot(storage,null,{contracts:['original']});assert.equal(first.ok,true);
