@@ -81,6 +81,19 @@ test('numbered clause queries use exact legal numbers and never infer them from 
   assert.deepEqual(sources(answer('O que diz a cláusula 2.1?',subclause)),['sub']);
 });
 
+test('numbered import clauses keep continuation paragraphs in scope until the next heading',()=>{
+  const c={...letter,clauses:[
+    {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.'},
+    {id:'p1',title:'Trecho 2',text:'A fornecedora deverá regularizar a entrega até 15 de março de 2026.'},
+    {id:'p2',title:'Trecho 3',text:'CLÁUSULA 3 — Renovação. O prazo de renovação é de 20 dias.'},
+  ]};
+  const html=answer('Qual é o prazo da cláusula 2?',c);
+  assert.match(html,/15 de março de 2026/);
+  assert.match(html,/Fonte: Cláusula 2 · CA-IMP-001/);
+  assert.doesNotMatch(html,/20 dias/);
+  assert.deepEqual(sources(html),['p1']);
+});
+
 test('clause changes cite the recorded before and after text without claiming to compare versions',()=>{
   const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
   assert.match(html,/O Radar não tem outra versão/);

@@ -163,7 +163,15 @@ function dateMentions(text){
 const datesIn=text=>dateMentions(text).map(mention=>mention.value);
 function clauseNumber(cl){
   const heading=norm(/^Trecho \d+$/.test(cl.title)?cl.text:cl.title).match(clauseHeading);
-  return heading&&(heading[1]||heading[2]);
+  return cl.number??(heading&&(heading[1]||heading[2]));
+}
+function documentClauses(c){
+  if(!c.imported)return c.clauses;
+  let number=null;
+  return c.clauses.map(cl=>{
+    number=clauseNumber(cl)||number;
+    return number?{...cl,number}:cl;
+  });
 }
 function clauseLabel(cl){
   const number=clauseNumber(cl);
@@ -268,7 +276,8 @@ function rankEvidence(clauses,words,scoreEvidence,requireTopic){
 function answer(question,c){
   const q=norm(question),intent=intentFor(q);
   const refs=[...q.matchAll(clauseReference)].map(m=>m[1]||m[2]);
-  const clauses=refs.length?c.clauses.filter(cl=>refs.includes(clauseNumber(cl))):c.clauses;
+  const allClauses=documentClauses(c);
+  const clauses=refs.length?allClauses.filter(cl=>refs.includes(clauseNumber(cl))):allClauses;
   if(refs.length&&!clauses.length)return '<p>Não encontrei a cláusula '+esc(refs.join(', '))+' no documento selecionado. Confira a numeração ou indique o assunto da cláusula.</p>';
   if(intent==='timeline')return timelineAnswer(c,clauses);
   if(intent==='review')return alertAnswer(c,clauses)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>';
