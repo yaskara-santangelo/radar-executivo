@@ -148,7 +148,7 @@ function renderOverlay(){
 const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao mostre fale pode preciso quero saber contrato documento carta favor explique todos todas quem mudou clausula prazo prazos vence vencimento risco riscos partes obrigacao obrigacoes multa multas penalidade penalidades sancao sancoes consequencia consequencias data termina alteracao mudanca anterior versao deve dias previstos previstas envolvidas aplicavel aplicaveis'.split(' '));
 const clauseReference=/\bclausulas?\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)(?!\d|\.\d)|(?<![\w.])(\d+(?:\.\d+)*)[ªº]?\s+clausula\b/g;
 const clauseHeading=/^\s*(?:clausula\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)|(\d+(?:\.\d+)*)(?=[.)-](?!\d)|\s+[–—-]))/;
-const sectionHeading=String.raw`(?:(?:anexos?|ap[eê]ndice|adendo|se[cç][aã]o|cap[ií]tulo|t[ií]tulo)\b(?:[ \t]+(?:[ivxlcdm]+|\d+(?:\.\d+)*|[a-z])\b|[ \t]*(?=[.:–—-]|$))|parte\b(?:[ \t]+(?:[ivxlcdm]+|\d+|[a-z]))?[ \t]*(?=[.:–—-]|$))`;
+const sectionHeading=String.raw`(?:(?:anexos?|ap[eê]ndice|adendo|se[cç][aã]o|cap[ií]tulo|t[ií]tulo)\b(?:[ \t]+(?:[ivxlcdm]+|\d+(?:\.\d+)*|[a-z])\b|[ \t]*(?=[.:–—-]|$))|parte\b(?:[ \t]+(?:[ivxlcdm]+|\d+|[a-z]))?[ \t]*(?=[.:–—-]|$)|parte[ \t]+(?:[ivxlcdm]+|\d+)[ \t]+(?:de|da|das|do|dos)\b)`;
 const startsSection=new RegExp('^'+sectionHeading,'i');
 const sectionBreak=new RegExp('\\n(?=[ \\t]*'+sectionHeading+')','im');
 const sentences=new Intl.Segmenter('pt-BR',{granularity:'sentence'});

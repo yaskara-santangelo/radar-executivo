@@ -133,6 +133,16 @@ test('a paragraph starting with a party name remains within the clause, unlike a
   assert.deepEqual(sources(html),['p1']);
 });
 
+test('an ordinal Parte heading with an unpunctuated title ends the clause',()=>{
+  const c={...letter,clauses:[
+    {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.\nParte A deverá regularizar a entrega até 15 de março de 2026.\nPARTE II DAS OBRIGAÇÕES\nA inspeção deverá ocorrer até 20 de abril de 2026.'},
+  ]};
+  const html=answer('Qual é o prazo da cláusula 2?',c);
+  assert.match(html,/15 de março de 2026/);
+  assert.doesNotMatch(html,/20 de abril de 2026/);
+  assert.match(answer('Qual é o prazo?',c),/20 de abril de 2026/);
+});
+
 test('clause changes cite the recorded before and after text without claiming to compare versions',()=>{
   const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
   assert.match(html,/O Radar não tem outra versão/);
