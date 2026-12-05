@@ -121,6 +121,18 @@ test('an annex or a new section stops clause inheritance, including a heading wi
   }
 });
 
+test('a paragraph starting with a party name remains within the clause, unlike a Parte heading',()=>{
+  const c={...letter,clauses:[
+    {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.'},
+    {id:'p1',title:'Trecho 2',text:'Parte A deverá regularizar a entrega até 15 de março de 2026.'},
+    {id:'p2',title:'Trecho 3',text:'Parte II — Fiscalização\nA inspeção ocorrerá até 20 de abril de 2026.'},
+  ]};
+  const html=answer('Qual é o prazo da cláusula 2?',c);
+  assert.match(html,/Parte A deverá regularizar a entrega até 15 de março de 2026/);
+  assert.doesNotMatch(html,/20 de abril de 2026/);
+  assert.deepEqual(sources(html),['p1']);
+});
+
 test('clause changes cite the recorded before and after text without claiming to compare versions',()=>{
   const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
   assert.match(html,/O Radar não tem outra versão/);
