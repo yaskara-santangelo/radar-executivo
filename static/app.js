@@ -169,7 +169,7 @@ function renderOverlay(){
 }
 
 const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao uma mostre fale pode preciso quero saber contrato documento carta favor explique todos todas'.split(' '));
-function answer(question,c){
+function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
   const q=norm(question);
   if(/linha do tempo|cronolog|historico|acontec/.test(q)){
     const events=[...c.timeline].sort((a,b)=>a.date.localeCompare(b.date));
@@ -179,7 +179,8 @@ function answer(question,c){
     return `<p><strong>Linha do tempo disponível</strong></p><p>Separei movimentações registradas de datas citadas no texto. Não infiro eventos que o documento não confirma.</p><div class="answer-timeline">${events.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p></div>`).join('')}</div>${unique.length?`<p><strong>Datas encontradas no documento</strong></p>${unique.slice(0,12).map(m=>`<blockquote><small>${date(m.date)}</small><p>${esc(m.text)}</p>${source(c,m.clause)}</blockquote>`).join('')}`:'<p>Não encontrei outras datas explícitas no formato dia/mês/ano.</p>'}`;
   }
   let alertHtml='';
-  if(/revis|problema|risco|alerta|atencao|alterad|excluid/.test(q)&&(!c.imported||db.alerts.some(a=>a.contract===c.id&&a.intake))){const alerts=db.alerts.filter(a=>a.contract===c.id);alertHtml=`<p><strong>Pontos registrados para este contrato</strong></p>${alerts.length?alerts.map(a=>`<blockquote><strong>${esc(a.title)}</strong><p>${esc(a.description)}</p><small>${a.resolved?'Revisado':'Em aberto'} · ${esc(a.category)}</small>${button('Abrir trecho '+icon('arrow'),'alert','source-link',`data-id="${esc(a.id)}"`)}</blockquote>`).join(''):'<p>Não há alertas registrados. Isso não confirma ausência de riscos ou conformidade jurídica.</p>'}<p class="answer-note">${c.imported?'Lembrete de importação, sem análise jurídica.':'Ocorrências demonstrativas; não representam uma análise jurídica automática.'}</p>`;}
+  const wantsAlerts=c.imported?/\b(?:alertas?|lembretes?)\b/.test(q)&&alerts.some(a=>a.intake):/revis|problema|risco|alerta|atencao|alterad|excluid/.test(q);
+  if(wantsAlerts){alertHtml=`<p><strong>Pontos registrados para este contrato</strong></p>${alerts.length?alerts.map(a=>`<blockquote><strong>${esc(a.title)}</strong><p>${esc(a.description)}</p><small>${a.resolved?'Revisado':'Em aberto'} · ${esc(a.category)}</small>${button('Abrir trecho '+icon('arrow'),'alert','source-link',`data-id="${esc(a.id)}"`)}</blockquote>`).join(''):'<p>Não há alertas registrados. Isso não confirma ausência de riscos ou conformidade jurídica.</p>'}<p class="answer-note">${c.imported?'Lembrete de importação, sem análise jurídica.':'Ocorrências demonstrativas; não representam uma análise jurídica automática.'}</p>`;}
   let words=q.split(/[^a-z0-9]+/).filter(w=>w.length>2&&!stopWords.has(w));
   const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|prazo|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']], [/assin/,['assin']], [/receb/,['receb']], [/import/,['import']], [/revis/,['revis']], [/exclu/,['exclu']], [/alter/,['alter']], [/envi/,['envi']], [/notific/,['notific']]];
   for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);

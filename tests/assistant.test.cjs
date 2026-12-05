@@ -144,3 +144,17 @@ test('sumAmounts returns null when no contract has a value',()=>{
   assert.equal(sumAmounts([{amount:null},{amount:undefined}]),null);
   assert.equal(sumAmounts([{amount:1000},{amount:null},{amount:500}]),1500);
 });
+
+test('an import reminder does not intercept a question about price revision',()=>{
+  const data=seed();
+  const text='CLÁUSULA PRIMEIRA — REAJUSTE. A revisão anual do preço segue a variação do IPCA.';
+  let nextId=0;
+  const imported=prepareImport(data,{text,title:'Reajuste anual',client:data.clients[0].id,kind:'Contrato'},'2026-12-05T00:00:00Z',()=>String(++nextId));
+  const alert=imported.data.alerts.at(-1);
+  const quote=answer('revisão anual do preço',imported.contract,[alert]);
+  assert.ok(quote.includes(esc(text)));
+  assert.ok(!quote.includes(alert.title));
+  for(const question of ['Quais são os alertas?', 'Há um lembrete de importação?']){
+    assert.ok(answer(question,imported.contract,[alert]).includes(alert.title));
+  }
+});
