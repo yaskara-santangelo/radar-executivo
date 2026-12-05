@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
+const {seed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -79,6 +79,46 @@ test('uploaded HTML and document text are escaped',()=>{
   const html=answer('pagamento',c);assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;img'));
 });
 test('accented queries normalize consistently',()=>assert.equal(norm('Rescisão e Vigência'),'rescisao e vigencia'));
+
+test('contract import accepts Brazilian amounts without losing cents',()=>{
+  for(const input of ['R$ 12.345,67','12345,67','12345.67']){
+    const amount=parseMonthlyAmount(input);
+    assert.equal(amount,12345.67);
+    assert.match(money(amount),/12\.345,67/);
+  }
+  assert.equal(parseMonthlyAmount('1.234'),1234);
+  assert.equal(parseMonthlyAmount(''),null);
+  assert.equal(parseMonthlyAmount('0'),0);
+  for(const input of ['-10','1,234','1e4','1.00.000','1.000.000.000','R$']){
+    assert.ok(Number.isNaN(parseMonthlyAmount(input)),input);
+  }
+});
+
+test('contract import adds a client, exact amount and one linked review reminder without mutating the prior portfolio',()=>{
+  const original=seed();
+  const text='CONTRATANTE: Cooperativa das Araucárias.\n\nCLÁUSULA PRIMEIRA — Remuneração mensal.';
+  let nextId=0;
+  const uuid=()=>String(++nextId);
+  const input={text,title:'Contrato de manutenção',client:'new',newName:'Cooperativa das Araucárias',amount:12345.67,kind:'Contrato',end:'2027-12-31'};
+  const {contract,data}=prepareImport(original,input,'2026-12-05T00:00:00Z',uuid);
+  const alert=data.alerts.at(-1);
+  assert.deepEqual([original.clients.length,original.contracts.length,original.alerts.length],[5,12,8]);
+  assert.deepEqual([data.clients.length,data.contracts.length,data.alerts.length],[6,13,9]);
+  assert.equal(contract.client,data.clients.at(-1).id);
+  assert.equal(contract.amount,12345.67);
+  assert.equal(contract.end,'2027-12-31');
+  assert.equal(alert.contract,contract.id);
+  assert.equal(alert.clause,contract.clauses[0].id);
+  assert.equal(alert.id,contract.timeline[0].alert);
+  assert.equal(alert.intake,true);
+  assert.equal(alert.resolved,false);
+  assert.match(alert.description,/Nenhuma cláusula foi avaliada automaticamente/);
+  const second=prepareImport(data,{...input,newName:'Cooperativa das Araucarias',kind:'Carta'},'2026-12-06T00:00:00Z',uuid);
+  assert.equal(second.data.clients.length,6);
+  assert.equal(second.contract.client,contract.client);
+  assert.equal(second.contract.timeline[0].title,'Carta importada');
+});
+
 test('restoring demo does not retain imported clients or edited seed objects',()=>{
   const first=seed();first.clients.push({id:'new-client',name:'Novo cliente'});first.clients[0].name='Alterado';
   const restored=seed();assert.equal(restored.clients.length,5);assert.equal(restored.clients[0].name,'Aurora Tecnologia');
@@ -153,4 +193,48 @@ test('sortAlerts orders by severity then newest date',()=>{
 test('sumAmounts returns null when no contract has a value',()=>{
   assert.equal(sumAmounts([{amount:null},{amount:undefined}]),null);
   assert.equal(sumAmounts([{amount:1000},{amount:null},{amount:500}]),1500);
+});
+
+test('an import reminder does not intercept a question about price revision',()=>{
+  const data=seed();
+  const text='CLÁUSULA PRIMEIRA — REAJUSTE. A revisão anual do preço segue a variação do IPCA.';
+  let nextId=0;
+  const imported=prepareImport(data,{text,title:'Reajuste anual',client:data.clients[0].id,kind:'Contrato'},'2026-12-05T00:00:00Z',()=>String(++nextId));
+  const alert=imported.data.alerts.at(-1);
+  const quote=answer('revisão anual do preço',imported.contract,[alert]);
+  assert.ok(quote.includes(esc(text)));
+  assert.ok(!quote.includes(alert.title));
+  for(const question of ['Quais são os alertas?', 'Há um lembrete de importação?']){
+    assert.ok(answer(question,imported.contract,[alert]).includes(alert.title));
+  }
+});
+
+test('import reminder shows the saved client, exact monthly value and end date',()=>{
+  const details=importReminderDetails({amount:9876.54,end:'2027-12-31'},'Serviços & Manutenção <SP>');
+  assert.match(details,/Cliente:<\/b> Serviços &amp; Manutenção &lt;SP&gt;/);
+  assert.match(details,/Valor mensal:<\/b> R\$\s9\.876,54/);
+  assert.match(details,/Fim da vigência:<\/b> 31 de dez.*2027/);
+  const optional=importReminderDetails({amount:null,end:null},'Serviços');
+  assert.match(optional,/Valor mensal:<\/b> Não informado/);
+  assert.match(optional,/Fim da vigência:<\/b> Não informada/);
+});
+
+test('a pending import reminder supplements review answers without replacing document search',()=>{
+  const data=seed();
+  const reviewText='Os pontos de revisão são o seguro e a garantia.';
+  const paymentText='Os lembretes de pagamento são enviados por e-mail cinco dias antes do vencimento.';
+  let nextId=0;
+  const imported=prepareImport(data,{text:reviewText+'\n\n'+paymentText,title:'Contrato de serviços',client:data.clients[0].id,kind:'Contrato'},'2026-12-05T00:00:00Z',()=>String(++nextId));
+  const alert=imported.data.alerts.at(-1);
+  const reviewQuestion='Quais pontos precisam de revisão?';
+  const review=answer(reviewQuestion,imported.contract,[alert]);
+  assert.ok(review.includes(esc(reviewText)));
+  assert.ok(review.indexOf(esc(reviewText))<review.indexOf(alert.title));
+  assert.ok(review.includes('data-id="'+alert.id+'"'));
+  const payment=answer('Como são enviados os lembretes de pagamento?',imported.contract,[alert]);
+  assert.ok(payment.includes(esc(paymentText)));
+  assert.ok(!payment.includes(alert.title));
+  const resolved=answer(reviewQuestion,imported.contract,[{...alert,resolved:true}]);
+  assert.ok(resolved.includes(esc(reviewText)));
+  assert.ok(!resolved.includes(alert.title));
 });
