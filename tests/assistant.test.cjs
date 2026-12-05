@@ -68,6 +68,20 @@ test('current payment deadline excludes wording explicitly marked as superseded'
   assert.match(answer('O que mudou na cláusula 2?',c),/30 dias/);
 });
 
+test('a current deadline remains available when the same sentence also describes an older version',()=>{
+  for(const text of [
+    'Na versão anterior, o prazo de pagamento era de 30 dias; nesta versão, o pagamento será realizado em até 60 dias após a nota fiscal.',
+    'Na versão anterior, o prazo de pagamento era de 30 dias, mas pela nova redação o pagamento será realizado em até 60 dias após a nota fiscal.',
+  ]){
+    const c={...letter,clauses:[{id:'payment',title:'Cláusula 2',text}]};
+    const html=answer('Qual é o prazo de pagamento?',c);
+    assert.match(html,/60 dias após a nota fiscal/);
+    assert.doesNotMatch(html,/30 dias/);
+    assert.deepEqual(sources(html),['payment']);
+    assert.match(answer('O que mudou na cláusula 2?',c),/30 dias/);
+  }
+});
+
 test('numbered clause queries use exact legal numbers and never infer them from chunk numbers',()=>{
   const html=answer('O que mudou na cláusula 2?',letter);
   assert.match(html,/Não há outra versão para comparar/);

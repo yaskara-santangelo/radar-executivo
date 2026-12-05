@@ -216,9 +216,12 @@ const partyIdentity=/\b(?:cnpj|cpf|(?:a |o )?seguir denominad\w+|doravante denom
 const obligationEvidence=/\b(?:dever[ao]\w*|obriga(?:m-se|cao|coes)|compromet\w*|cabe [aao]|responsabil\w*|devida|fica a cargo|sera(?:o)? (?:fornecid|pag|entreg|realiz)|obrigatori\w*)/;
 const identityScore=text=>partyIdentity.test(text)?10:0;
 const obligationScore=text=>obligationEvidence.test(text)?(partyEvidence.test(text)?10:5):0;
+const previousDeadline=/\b(?:na (?:versao|redacao) anterior|anteriormente|antes da alteracao|antes (?:era|previa)|prazo (?:anterior|revogado))\b/;
+const deadlineSections=text=>sections(text).flatMap(sentence=>previousDeadline.test(norm(sentence))
+  ?sentence.split(/;\s*|,\s*(?=(?:mas|por[eé]m|enquanto)\b)|(?=\b(?:agora|atualmente|nesta vers[aã]o|na (?:vers[aã]o|reda[cç][aã]o) (?:atual|vigente)|prazo atual|novo prazo)\b)/i).map(part=>part.trim()).filter(Boolean)
+  :[sentence]);
 function deadlineScore(text){
-  const previous=/\b(?:na (?:versao|redacao) anterior|anteriormente|antes da alteracao|antes (?:era|previa)|prazo (?:anterior|revogado))\b/.test(text);
-  if(previous&&!/\b(?:agora|atualmente|prazo atual|novo prazo|passou (?:de|a))\b/.test(text))return 0;
+  if(previousDeadline.test(text))return 0;
   const duration=/\b(?:\d+|um|uma|dois|duas|tres|cinco|dez|quinze|trinta|sessenta|noventa)\s+(?:dias?|mes(?:es)?|anos?|horas?|semanas?)\b/.test(text);
   const limit=/\b(?:ate|prazo|antecedencia|venc\w*|vigencia|expira\w*|validade|termino|data[- ]limite|limite de)\b/.test(text);
   const dated=datesIn(text).length||/\b(?:dia\s+\d{1,2}|primeiro dia|ultimo dia)\b/.test(text);
@@ -265,13 +268,13 @@ function queryWords(q){
   for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
   return [...new Set(words)];
 }
-function rankEvidence(clauses,words,scoreEvidence,requireTopic){
+function rankEvidence(clauses,words,scoreEvidence,requireTopic,quoteSections=sections){
   const terms=text=>words.filter(word=>text.includes(word)).length;
   return clauses.flatMap(cl=>{
     const titleHits=terms(norm(cl.title));
     const hits=terms(norm(cl.text))+titleHits;
     if(requireTopic&&words.length&&!hits)return [];
-    const quotes=sections(cl.text).map(text=>{
+    const quotes=quoteSections(cl.text).map(text=>{
       const plain=norm(text), evidence=scoreEvidence(plain);
       const topic=terms(plain);
       return {text,topic,score:evidence?evidence+topic*3+titleHits:0};
@@ -318,7 +321,7 @@ function answer(question,c){
   };
   if(intents[intent]){
     const [title,missing,score]=intents[intent];
-    const ranked=rankEvidence(clauses,historical?[...words,historical]:words,score,!refs.length&&!identityQuestion);
+    const ranked=rankEvidence(clauses,historical?[...words,historical]:words,score,!refs.length&&!identityQuestion,intent==='deadline'?deadlineSections:sections);
     const activity=historical?relatedActivity([historical]):intent==='risk'?relatedActivity(words):'';
     const alerts=intent==='risk'&&!words.length?alertAnswer(c,clauses):'';
     return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+activity+alerts+note;
