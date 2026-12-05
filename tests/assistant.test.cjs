@@ -523,3 +523,13 @@ test('a pending import reminder supplements review answers without replacing doc
   assert.ok(resolved.includes(esc(reviewText)));
   assert.ok(!resolved.includes(alert.title));
 });
+
+test('asking about alerts after an import review reports no open alerts',()=>{
+  const data=seed();
+  let nextId=0;
+  const {contract,data:updated}=prepareImport(data,{text:'O pagamento vence no último dia útil do mês.',title:'Contrato de serviços',client:data.clients[0].id,kind:'Contrato'},'2026-12-05T00:00:00Z',()=>String(++nextId));
+  const reminder=updated.alerts.at(-1);
+  const html=answer('Quais são os alertas?',{...contract,reviewed:true},[{...reminder,resolved:true}]);
+  assert.match(html,/Não há alertas em aberto para este documento/);
+  assert.doesNotMatch(html,/Tente mencionar|Lembrete de importação pendente|data-action="alert"/);
+});

@@ -400,8 +400,10 @@ function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
   const words=queryWords(q.replace(clauseReference,''));
   const relatedActivity=terms=>refs.length?'':recordedActivity((c.timeline||[]).filter(t=>terms.some(term=>norm(t.title+' '+t.text).includes(term))).slice(0,6),'Movimentações registradas relacionadas');
   if(intent==='review'&&!c.imported)return (alertAnswer(c,clauses,alerts)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>')+relatedActivity(words);
-  const pendingReminder=intent==='review'&&c.imported&&alerts.find(a=>a.intake&&!a.resolved&&clauses.some(cl=>cl.id===a.clause));
-  const reminderNote=pendingReminder?'<p class="answer-note">Lembrete de importação pendente: '+button(esc(pendingReminder.title),'alert','source-link',`data-id="${esc(pendingReminder.id)}"`)+'. Não é uma análise jurídica.</p>':'';
+  const openImportAlerts=intent==='review'&&c.imported?alerts.filter(a=>!a.resolved&&clauses.some(cl=>cl.id===a.clause)):null;
+  const pendingReminder=openImportAlerts?.find(a=>a.intake);
+  const importReviewNote=pendingReminder?'<p class="answer-note">Lembrete de importação pendente: '+button(esc(pendingReminder.title),'alert','source-link',`data-id="${esc(pendingReminder.id)}"`)+'. Não é uma análise jurídica.</p>'
+    :openImportAlerts?.length===0?'<p>Não há alertas em aberto'+(refs.length?' nos trechos consultados':' para este documento')+'. Isso não significa que o documento esteja livre de riscos.</p>':'';
   const note='<p class="answer-note">Confira o texto completo na fonte. Esta resposta não é um parecer jurídico.</p>';
   const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(c,cl,quotes,alerts)).join('');
   const renderFinding=(title,missing,ranked)=>'<p>'+(ranked.length?'<strong>'+title+'</strong>':missing)+'</p>'+renderRanked(ranked);
@@ -443,8 +445,8 @@ function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
     return {cl,text,score:searchWords.reduce((n,w)=>n+(title.includes(w)?3:plain.includes(w)?1:0),0)};
   }).filter(r=>r.score||refs.length).sort((a,b)=>b.score-a.score).slice(0,3);
   const activity=relatedActivity(words);
-  if(!ranked.length&&!activity&&!reminderNote)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar uma cláusula ou um termo do texto, como “pagamento”, “rescisão” ou “dados”.</p>';
-  return (ranked.length?'<p><strong>Trechos relacionados à sua pergunta</strong></p>'+renderRanked(ranked.map(({cl,text})=>({cl,quotes:[text]}))):'')+activity+reminderNote+note;
+  if(!ranked.length&&!activity&&!importReviewNote)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar uma cláusula ou um termo do texto, como “pagamento”, “rescisão” ou “dados”.</p>';
+  return (ranked.length?'<p><strong>Trechos relacionados à sua pergunta</strong></p>'+renderRanked(ranked.map(({cl,text})=>({cl,quotes:[text]}))):'')+activity+importReviewNote+note;
 }
 function ask(q){q=q.trim();if(!q)return;const c=getContract(ui.contract);ui.chat.push({role:'user',text:q},{role:'assistant',html:answer(q,c)});render();requestAnimationFrame(()=>{const el=document.getElementById('chat-messages');el.scrollTop=el.scrollHeight;document.getElementById('question').focus();});}
 function download(content,name,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
