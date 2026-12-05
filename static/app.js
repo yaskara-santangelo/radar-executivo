@@ -200,13 +200,16 @@ function renderOverlay(){
   });
 }
 
+function clauseContext(cl){return cl.previousVersion?`${cl.text}\n\nVersão anterior: ${cl.previousVersion}`:cl.text;}
+function contractText(c){return c.title+'\n\n'+c.clauses.map(cl=>cl.title+'\n'+clauseContext(cl)).join('\n\n');}
+
 const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao uma mostre fale pode preciso quero saber contrato documento carta favor explique todos todas'.split(' '));
 function answer(question,c){
   const q=norm(question);
   if(/linha do tempo|cronolog|historico|acontec/.test(q)){
     const events=[...c.timeline].sort((a,b)=>a.date.localeCompare(b.date));
     const matches=[];const expression=/\b(\d{2})\/(\d{2})\/(\d{4})\b/g;
-    c.clauses.forEach(cl=>{for(const m of cl.text.matchAll(expression)){const value=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(value+'T12:00:00');if(!Number.isNaN(+d)&&d.toISOString().slice(0,10)===value)matches.push({date:value,text:cl.text.slice(Math.max(0,m.index-70),Math.min(cl.text.length,m.index+180)),clause:cl.id});}});
+    c.clauses.forEach(cl=>{const text=clauseContext(cl);for(const m of text.matchAll(expression)){const value=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(value+'T12:00:00');if(!Number.isNaN(+d)&&d.toISOString().slice(0,10)===value)matches.push({date:value,text:text.slice(Math.max(0,m.index-70),Math.min(text.length,m.index+180)),clause:cl.id});}});
     const unique=matches.filter((m,i)=>matches.findIndex(x=>x.date===m.date&&x.clause===m.clause)===i).sort((a,b)=>a.date.localeCompare(b.date));
     return `<p><strong>Linha do tempo disponível</strong></p><p>Separei movimentações registradas de datas citadas no texto. Não infiro eventos que o documento não confirma.</p><div class="answer-timeline">${events.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p></div>`).join('')}</div>${unique.length?`<p><strong>Datas encontradas no documento</strong></p>${unique.slice(0,12).map(m=>`<blockquote><small>${date(m.date)}</small><p>${esc(m.text)}</p>${source(c,m.clause)}</blockquote>`).join('')}`:'<p>Não encontrei outras datas explícitas no formato dia/mês/ano.</p>'}`;
   }
@@ -216,12 +219,12 @@ function answer(question,c){
   const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|prazo|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']], [/assin/,['assin']], [/receb/,['receb']], [/import/,['import']], [/revis/,['revis']], [/exclu/,['exclu']], [/alter/,['alter']], [/envi/,['envi']], [/notific/,['notific']]];
   for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
   words=[...new Set(words)];
-  const ranked=c.clauses.map(cl=>{const content=norm(cl.title+' '+cl.text);return {cl,score:words.reduce((n,w)=>n+(content.includes(w)?(norm(cl.title).includes(w)?3:1):0),0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+  const ranked=c.clauses.map(cl=>{const text=clauseContext(cl),content=norm(cl.title+' '+text);return {cl,text,score:words.reduce((n,w)=>n+(content.includes(w)?(norm(cl.title).includes(w)?3:1):0),0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
   // Search recorded events as a separate source instead of diverting date questions
   // away from clauses. Dates written in words remain available in the original text.
   const recorded=(c.timeline||[]).filter(t=>words.some(w=>norm(t.title+' '+t.text).includes(w))).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,6);
   if(!ranked.length&&!recorded.length&&!alertHtml)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar um termo do texto, como “pagamento”, “rescisão” ou “dados”. Não tenho acesso a fontes externas e não posso concluir algo que o documento não informa.</p>';
-  return `${alertHtml}${ranked.length?`<p><strong>Encontrei estes trechos relacionados à sua pergunta:</strong></p>${ranked.map(({cl})=>`<blockquote><strong>${esc(cl.title)}</strong><p>${esc(cl.text)}</p>${source(c,cl.id)}</blockquote>`).join('')}`:''}${recorded.length?`<p><strong>Movimentações registradas relacionadas</strong></p><p>Registros da carteira, separados do texto do documento.</p><div class="answer-timeline">${recorded.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p></div>`).join('')}</div>`:''}<p class="answer-note">Trechos e registros literais, sem interpretação jurídica. Abra a fonte dos trechos para conferir o contexto completo.</p>`;
+  return `${alertHtml}${ranked.length?`<p><strong>Encontrei estes trechos relacionados à sua pergunta:</strong></p>${ranked.map(({cl,text})=>`<blockquote><strong>${esc(cl.title)}</strong><p>${esc(text)}</p>${source(c,cl.id)}</blockquote>`).join('')}`:''}${recorded.length?`<p><strong>Movimentações registradas relacionadas</strong></p><p>Registros da carteira, separados do texto do documento.</p><div class="answer-timeline">${recorded.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p></div>`).join('')}</div>`:''}<p class="answer-note">Trechos e registros literais, sem interpretação jurídica. Abra a fonte dos trechos para conferir o contexto completo.</p>`;
 }
 function source(c,clause){return button(icon('file')+' Fonte: '+esc(c.code)+' '+icon('arrow'),'source','source-link',`data-id="${esc(c.id)}" data-clause="${esc(clause)}"`);}
 function ask(q){q=q.trim();if(!q)return;const c=getContract(ui.contract);ui.chat.push({role:'user',text:q},{role:'assistant',html:answer(q,c)});render();requestAnimationFrame(()=>{const el=document.getElementById('chat-messages');el.scrollTop=el.scrollHeight;document.getElementById('question').focus();});}
@@ -254,7 +257,7 @@ document.addEventListener('click',event=>{
   else if(action==='ask-contract'||action==='drawer-ask'){const selected=id||ui.drawerContract;closeDrawer();ui.contract=selected;ui.chat=[];nav('assistant');}
   else if(action==='suggestion'){ask(el.dataset.question);}
   else if(action==='clear-chat'){ui.chat=[];render();}
-  else if(action==='download'){const c=getContract(ui.drawerContract);download(c.title+'\n\n'+c.clauses.map(cl=>cl.title+'\n'+cl.text).join('\n\n'),c.code+'.txt');}
+  else if(action==='download'){const c=getContract(ui.drawerContract);download(contractText(c),c.code+'.txt');}
   else if(action==='export'){download(JSON.stringify(db,null,2),'radar-executivo-dados.json','application/json');toast('Cópia dos dados exportada.');}
   else if(action==='reset'){if(confirm('Restaurar os dados de demonstração? Os documentos importados e suas revisões serão removidos deste navegador. Exporte uma cópia antes de continuar.')){db=seed();if(!persist()){render();return;}ui.chat=[];ui.contract=null;nav('overview');toast('Demonstração restaurada.');}}
 });
@@ -303,4 +306,4 @@ document.addEventListener('keydown',event=>{
 });
 render();
 }
-if(typeof module!=='undefined')module.exports={seed,loadDatabase,selectReview,reviewClause,answer,norm,esc,date,saveSnapshot,plural,sortAlerts,sumAmounts};
+if(typeof module!=='undefined')module.exports={seed,loadDatabase,selectReview,reviewClause,answer,contractText,norm,esc,date,saveSnapshot,plural,sortAlerts,sumAmounts};

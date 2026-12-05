@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,loadDatabase,selectReview,reviewClause,answer,esc,norm,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
+const {seed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -56,6 +56,13 @@ test('payment questions quote source text and link to the source clause',()=>{
   const c=seed().contracts[0];const html=answer('Qual é o valor e a condição de pagamento?',c);
   assert.ok(html.includes(esc(c.clauses.find(cl=>cl.id==='pagamento').text)));
   assert.match(html,/data-clause="pagamento"/);
+});
+test('assistant searches previous payment text and TXT labels it separately from the current term',()=>{
+  const c=seed().contracts.find(c=>c.code==='CT-2026-006');
+  const html=answer('anterior',c);
+  assert.match(html,/60 dias[^<]*Versão anterior: Prazo de pagamento: 30 dias\./);
+  assert.match(html,/data-clause="pagamento"/);
+  assert.match(contractText(c),/60 dias[^\n]*\n\nVersão anterior: Prazo de pagamento: 30 dias\./);
 });
 test('unknown answers are not invented',()=>{
   assert.match(answer('Qual o endereço residencial do fiador?',seed().contracts[0]),/Não encontrei um trecho/);
