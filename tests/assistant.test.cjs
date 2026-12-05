@@ -209,6 +209,22 @@ test('a section-like line with a sentence verb or a date remains within the clau
   }
 });
 
+test('removed or changed clause status appears before the quoted wording',()=>{
+  const {contracts,alerts}=seed();
+  const construction=contracts.find(c=>c.id==='ct4');
+  const guarantee=answer('O que diz a cláusula 6 sobre a garantia?',construction,[]);
+  assert.match(guarantee,/Cláusula excluída\.<\/strong> O trecho é da redação anterior\.<\/p><p>[^<]*5%/);
+  assert.deepEqual(sources(guarantee),['garantia']);
+  const payment=contracts.find(c=>c.id==='ct6');
+  const alert=alerts.find(a=>a.id==='a4');
+  const withoutHistory={...payment,clauses:payment.clauses.map(cl=>({...cl,previousVersion:undefined}))};
+  const question='Qual é o prazo de pagamento da cláusula 2?';
+  for(const html of [answer(question,payment,[]),answer(question,withoutHistory,[alert])]){
+    assert.match(html,/Cláusula alterada\.<\/strong><\/p><p>[^<]*60 dias/);
+    assert.deepEqual(sources(html),['pagamento']);
+  }
+});
+
 test('clause changes cite the current wording and separately stored previous wording',()=>{
   const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
   assert.match(html,/Redação atual e versão anterior registradas/);
