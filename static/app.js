@@ -114,19 +114,30 @@ const avatar=c=>`<span class="avatar ${c.color}">${esc(c.initials)}</span>`;
 const badge=(label,type='')=>`<span class="badge ${type}">${esc(label)}</span>`;
 const severity=a=>badge(a.severity,a.severity==='Alta'?'red':a.severity==='Média'?'amber':'slate');
 const empty=(title,body)=>`<div class="empty">${icon('search')}<h3>${title}</h3><p>${body}</p>${button('Limpar filtros','clear','btn')}</div>`;
-function nav(page,client='Todos',expanded=null){ui.page=page;ui.query='';ui.category='Todas';ui.severity='Todas';ui.client=client;ui.alertStatus='Abertos';ui.expanded=expanded;ui.menu=false;render();window.scrollTo(0,0);document.getElementById('main').focus({preventScroll:true});}
+function nav(page,{client='Todos',category='Todas',expanded=null}={}){ui.page=page;ui.query='';ui.category=category;ui.severity='Todas';ui.client=client;ui.alertStatus='Abertos';ui.expanded=expanded;ui.menu=false;render();window.scrollTo(0,0);document.getElementById('main').focus({preventScroll:true});}
+function setMenu(open){
+  ui.menu=open;render();
+  document.querySelector(open?'#primary-nav [aria-current="page"]':'[data-action="menu"]').focus({preventScroll:true});
+}
+function jumpToDocumentSection(id){
+  const section=document.getElementById(id);
+  if(!section)return;
+  section.focus({preventScroll:true});
+  section.scrollIntoView({block:'start'});
+}
 function render(){
   const titles={overview:'Visão geral',contracts:'Contratos',clients:'Clientes',alerts:'Alertas de revisão',assistant:'Assistente documental'};
   document.title='Radar Executivo · '+titles[ui.page];
   document.getElementById('app').innerHTML=`
-  <aside class="sidebar ${ui.menu?'mobile-open':''}" aria-label="Navegação principal">
+  <aside class="sidebar ${ui.menu?'mobile-open':''}" id="primary-sidebar">
     <a class="brand" href="#" data-action="nav" data-page="overview"><img src="/static/icon.svg" width="35" height="35" alt=""/><span>radar<span class="brand-sub">EXECUTIVO</span></span></a>
     <div class="workspace"><span class="workspace-mark">RE</span><div>Meu escritório<small>Gestão de contratos</small></div>${icon('down')}</div>
     <span class="nav-label">ESPAÇO DE TRABALHO</span>
-    <nav>${[['overview','grid','Visão geral'],['contracts','file','Contratos'],['clients','users','Clientes'],['alerts','bell','Alertas de revisão'],['assistant','spark','Assistente']].map(([page,i,label])=>`<button class="nav-item ${ui.page===page?'active':''}" data-action="nav" data-page="${page}" ${ui.page===page?'aria-current="page"':''}>${icon(i)}${label}${page==='alerts'?`<span class="nav-count">${activeAlerts().length}</span>`:''}${page==='assistant'?'<span class="local-dot"></span>':''}</button>`).join('')}</nav>
+    <nav id="primary-nav" aria-label="Navegação principal">${[['overview','grid','Visão geral'],['contracts','file','Contratos'],['clients','users','Clientes'],['alerts','bell','Alertas de revisão'],['assistant','spark','Assistente']].map(([page,i,label])=>`<button class="nav-item ${ui.page===page?'active':''}" data-action="nav" data-page="${page}" ${ui.page===page?'aria-current="page"':''}>${icon(i)}${label}${page==='alerts'?`<span class="nav-count">${activeAlerts().length}</span>`:''}${page==='assistant'?'<span class="local-dot"></span>':''}</button>`).join('')}</nav>
     <div class="sidebar-bottom"><div class="help-card">${icon('spark')}<strong>Do detalhe à decisão.</strong><p>Encontre o que importa em cada contrato.</p>${button('Consultar documento '+icon('arrow'),'nav','text-btn','data-page="assistant"')}</div><a class="request-link" href="https://app.devin.ai/sessions/cb35dc0db4b84e53bbcd5d973999b233" target="_blank" rel="noopener">Sugerir uma melhoria ${icon('external')}</a><div class="profile"><span class="avatar blue">YS</span><div>Yaskara Santangelo<small>Área demonstrativa</small></div></div></div>
   </aside>
-  <div class="app-shell"><header class="topbar">${button(icon('menu'),'menu','icon-btn mobile-only','aria-label="Abrir navegação"')}<div class="breadcrumb">Meu escritório <span>/</span> <strong>${titles[ui.page]}</strong></div><div class="topbar-right"><span class="demo-pill"><span></span> Demonstração</span>${button(icon('bell')+(activeAlerts().length?'<span class="notification-dot"></span>':''),'nav','icon-btn','data-page="alerts" aria-label="Ver alertas"')}<span class="avatar small blue">YS</span></div></header>
+  ${ui.menu?'<div class="nav-scrim" data-action="dismiss-menu" aria-hidden="true"></div>':''}
+  <div class="app-shell"><header class="topbar">${button(icon(ui.menu?'close':'menu'),'menu','icon-btn mobile-only',`aria-label="${ui.menu?'Fechar navegação':'Abrir navegação'}" aria-controls="primary-sidebar" aria-expanded="${ui.menu}"`)}<div class="breadcrumb">Meu escritório <span>/</span> <strong>${titles[ui.page]}</strong></div><div class="topbar-right"><span class="demo-pill"><span></span> Demonstração</span>${button(icon('bell')+(activeAlerts().length?'<span class="notification-dot"></span>':''),'nav','icon-btn','data-page="alerts" aria-label="Ver alertas"')}<span class="avatar small blue">YS</span></div></header>
   <main id="main" tabindex="-1"><div class="demo-notice">${icon('info')}<span>Dados fictícios para explorar a plataforma. Documentos importados ficam apenas neste navegador.</span>${button('Sobre esta versão','about','text-btn')}</div>
   ${ui.storageError?`<div class="storage-warning" role="alert">${icon('info')}<span>${esc(ui.storageError)}</span></div>`:''}
   ${ui.page==='overview'?overview():ui.page==='contracts'?contractsPage():ui.page==='clients'?clientsPage():ui.page==='alerts'?alertsPage():assistantPage()}
@@ -148,7 +159,7 @@ function overview(){
   <section class="panel"><div class="panel-heading"><div><h2>Revisões em destaque <span class="heading-count">${alerts.length}</span></h2><p>${alerts.length>5?`Comece pelos pontos mais importantes · Mostrando 5 de ${alerts.length}`:'Comece pelos pontos mais importantes da sua carteira'}</p></div>${button('Todos os alertas '+icon('arrow'),'nav','text-btn','data-page="alerts"')}</div>${alertTable(alerts.slice(0,5))}</section>
   <div class="bottom-grid"><section class="panel"><div class="panel-heading"><div><h2>Seus clientes</h2><p>Da visão da carteira ao detalhe do contrato</p></div>${button('Ver clientes '+icon('arrow'),'nav','text-btn','data-page="clients"')}</div><div class="client-list">${db.clients.slice(0,5).map(c=>{const ctList=db.contracts.filter(ct=>ct.client===c.id),clAlerts=alerts.filter(a=>ctList.some(ct=>ct.id===a.contract)).length;return `<button class="client-line" data-action="client" data-id="${esc(c.id)}">${avatar(c)}<span><strong>${esc(c.name)}</strong><small>${esc(c.sector)}</small></span><span class="client-line-count">${clAlerts?`<span class="badge amber">${plural(clAlerts,'alerta')}</span>`:''}<span>${plural(ctList.length,'contrato')}</span>${icon('chevron')}</span></button>`;}).join('')}</div></section><section class="panel next-panel"><div class="panel-heading"><div><h2>Próximos vencimentos</h2><p>Planeje suas renovações com antecedência</p></div>${icon('clock')}</div>${[...db.contracts].filter(c=>c.end&&c.end>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.end.localeCompare(b.end)).slice(0,3).map(c=>`<button class="expiry-line" data-action="contract" data-id="${esc(c.id)}"><span class="date-square"><strong>${new Date(c.end+'T12:00:00').getDate()}</strong><small>${new Date(c.end+'T12:00:00').toLocaleDateString('pt-BR',{month:'short'})}</small></span><span><strong>${esc(c.title)}</strong><small>${esc(getClient(c.client).name)} · ${date(c.end)}</small></span>${icon('chevron')}</button>`).join('')||'<p class="muted padded">Nenhum vencimento informado.</p>'}</section></div>`;
 }
-function alertTable(alerts){return alerts.length?`<div class="table-scroll"><table><thead><tr><th>Ocorrência / contrato</th><th>Cliente</th><th>Tipo de revisão</th><th>Prioridade</th><th><span class="sr-only">Ação</span></th></tr></thead><tbody>${alerts.map(a=>{const c=getContract(a.contract),cl=getClient(c.client);return `<tr><td><button class="table-title" data-action="alert" data-id="${esc(a.id)}"><span class="row-file">${icon('file')}</span><span><strong>${esc(a.title)}</strong><small>${esc(c.code)} · ${esc(c.title)}</small></span></button></td><td><span class="client-cell">${avatar(cl)}${button(esc(cl.name),'client','plain-link',`data-id="${esc(cl.id)}"`)}</span></td><td>${badge(a.category,a.category==='Legislação'?'blue':a.category==='Exceção contratual'?'purple':'slate')}</td><td>${a.resolved?badge('Revisado','green'):severity(a)}</td><td>${button(icon('arrow'),'alert','icon-btn',`data-id="${esc(a.id)}" aria-label="Abrir ${esc(a.title)} no contrato"`)}</td></tr>`;}).join('')}</tbody></table></div>`:empty('Nenhum alerta por aqui','Altere os filtros ou importe documentos para continuar.');}
+function alertTable(alerts){return alerts.length?`<div class="table-scroll"><table role="table"><thead role="rowgroup"><tr role="row"><th scope="col">Ocorrência / contrato</th><th scope="col">Cliente</th><th scope="col">Tipo de revisão</th><th scope="col">Prioridade</th><th scope="col"><span class="sr-only">Ação</span></th></tr></thead><tbody role="rowgroup">${alerts.map(a=>{const c=getContract(a.contract),cl=getClient(c.client);return `<tr role="row"><td role="cell"><button class="table-title" data-action="alert" data-id="${esc(a.id)}"><span class="row-file">${icon('file')}</span><span><strong>${esc(a.title)}</strong><small>${esc(c.code)} · ${esc(c.title)}</small></span></button></td><td role="cell"><span class="client-cell">${avatar(cl)}${button(esc(cl.name),'client','plain-link',`data-id="${esc(cl.id)}"`)}</span></td><td role="cell">${badge(a.category,a.category==='Legislação'?'blue':a.category==='Exceção contratual'?'purple':'slate')}</td><td role="cell">${a.resolved?badge('Revisado','green'):severity(a)}</td><td role="cell">${button(icon('arrow'),'alert','icon-btn',`data-id="${esc(a.id)}" aria-label="Abrir ${esc(a.title)} no contrato"`)}</td></tr>`;}).join('')}</tbody></table></div>`:empty('Nenhum alerta por aqui','Altere os filtros ou importe documentos para continuar.');}
 function searchField(placeholder){return `<label class="search-input">${icon('search')}<span class="sr-only">${placeholder}</span><input id="search" type="search" placeholder="${placeholder}" value="${esc(ui.query)}" autocomplete="off" /></label>`;}
 function options(list,value){return list.map(v=>`<option ${v===value?'selected':''}>${esc(v)}</option>`).join('');}
 function contractsPage(){
@@ -170,10 +181,11 @@ function selectReview(related,clause,id){
 }
 function reviewClause(cl,related,focused,selected){
   const status=cl.removedAt?'Excluída em '+date(cl.removedAt):focused?selected?.change||'Trecho do documento':null;
-  return `<section id="clause-${esc(cl.id)}" class="clause ${focused?'highlighted':''}">
+  return `<section id="clause-${esc(cl.id)}"${focused?' tabindex="-1"':''} class="clause ${focused?'highlighted':''}">
     <div class="clause-heading"><h4${focused&&selected?' tabindex="-1"':''}>${esc(cl.title)}</h4>${status?badge(status,'amber'):''}</div>
     <p>${esc(cl.text)}</p>
     ${cl.previousVersion?`<div class="clause-previous"><strong>Versão anterior:</strong> ${esc(cl.previousVersion)}</div>`:''}
+    ${focused&&selected?button('Ver detalhes da revisão '+icon('down'),'review-details','text-btn document-jump'):''}
     ${related.filter(a=>a.clause===cl.id).map(a=>button(icon(a.resolved?'check':'bell')+esc(a.title),'focus-alert',`clause-alert ${a.resolved?'resolved':''}`,`data-id="${esc(a.id)}"`)).join('')}
   </section>`;
 }
@@ -203,7 +215,7 @@ function renderOverlay(){
   if(ui.drawer==='document'){
     const c=getContract(ui.drawerContract),client=getClient(c.client),related=db.alerts.filter(a=>a.contract===c.id),selected=selectReview(related,ui.clause,ui.drawerAlert);
     html=`<div class="drawer-header"><div><p class="eyebrow">${esc(c.code)} · ${esc(client.name)}</p><h2 id="dialog-title">${esc(c.title)}</h2>
-      ${ui.drawerAlert?`<div class="review-destinations">${button('Cliente: '+esc(client.name)+icon('arrow'),'client','text-btn',`data-id="${esc(client.id)}"`)}${button('Ver ficha do contrato '+icon('arrow'),'alert-contract','text-btn',`data-id="${esc(c.id)}"`)}</div>`:''}</div>${button(icon('close'),'close','icon-btn','aria-label="Fechar documento"')}</div><div class="document-toolbar">${badge(c.imported?'Documento importado':'Documento demonstrativo','slate')}<div>${button(icon('download')+' Baixar texto','download','text-btn')}${button(icon('spark')+' Perguntar','drawer-ask','btn primary')}</div></div><div class="document-body"><div class="document-pages"><div class="document-page"><p class="document-kicker">${c.imported?'DOCUMENTO IMPORTADO':'MINUTA DEMONSTRATIVA · NÃO É UM DOCUMENTO JURÍDICO REAL'}</p><h3>${esc(c.title)}</h3><p class="document-client">${esc(client.name)}</p>${c.clauses.map(cl=>reviewClause(cl,related,ui.clause===cl.id,selected)).join('')}</div></div><aside class="review-sidebar">${selected?`<div class="review-box"><p class="eyebrow">PONTO DE ATENÇÃO</p>${severity(selected)}<h3>${esc(selected.title)}</h3>${badge(selected.category,selected.category==='Legislação'?'blue':'purple')}<p>${esc(selected.description)}</p><div class="suggestion-box"><strong>${esc(selected.change)}</strong><p>${esc(selected.suggestion)}</p>${selected.intake?importReminderDetails(c,client.name):''}</div><small class="muted">${selected.intake?'Lembrete de importação. Não é uma análise jurídica.':'Exemplo de revisão. Validação jurídica necessária.'}</small>${button(icon(selected.resolved?'clock':'check')+(selected.resolved?' Reabrir revisão':' Marcar como revisado'),'resolve',`btn full ${selected.resolved?'':'primary'}`,`data-id="${esc(selected.id)}"`)}<span class="review-state">${selected.resolved?'Revisado em '+date(selected.resolvedAt):'Identificado em '+date(selected.date)}</span></div>`:`<div class="review-box"><h3>${c.imported?'Documento disponível para consulta':'Visão do documento'}</h3><p>${c.imported?'A importação não realiza análise jurídica. Para conferir os dados, abra o lembrete no trecho correspondente.':'Selecione um alerta no documento para ver o contexto e a sugestão de revisão.'}</p></div>`}<div class="timeline"><h3>${icon('clock')} Linha do tempo</h3>${[...c.timeline].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="timeline-event"><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert?button('Ver trecho '+icon('arrow'),'focus-alert','text-btn',`data-id="${esc(t.alert)}"`):''}</div>`).join('')}</div></aside></div>`;
+      ${ui.drawerAlert?`<div class="review-destinations">${button('Cliente: '+esc(client.name)+icon('arrow'),'client','text-btn',`data-id="${esc(client.id)}"`)}${button('Ver ficha do contrato '+icon('arrow'),'alert-contract','text-btn',`data-id="${esc(c.id)}"`)}</div>`:''}</div>${button(icon('close'),'close','icon-btn','aria-label="Fechar documento"')}</div><div class="document-toolbar">${badge(c.imported?'Documento importado':'Documento demonstrativo','slate')}<div>${button(icon('download')+' Baixar texto','download','text-btn')}${button(icon('spark')+' Perguntar','drawer-ask','btn primary')}</div></div><div class="document-body"><div class="document-pages"><div class="document-page"><p class="document-kicker">${c.imported?'DOCUMENTO IMPORTADO':'MINUTA DEMONSTRATIVA · NÃO É UM DOCUMENTO JURÍDICO REAL'}</p><h3>${esc(c.title)}</h3><p class="document-client">${esc(client.name)}</p>${c.clauses.map(cl=>reviewClause(cl,related,ui.clause===cl.id,selected)).join('')}</div></div><aside class="review-sidebar">${selected?`<div class="review-box" id="review-details" tabindex="-1">${button('Voltar ao trecho','review-clause','text-btn document-jump')}<p class="eyebrow">PONTO DE ATENÇÃO</p>${severity(selected)}<h3>${esc(selected.title)}</h3>${badge(selected.category,selected.category==='Legislação'?'blue':'purple')}<p>${esc(selected.description)}</p><div class="suggestion-box"><strong>${esc(selected.change)}</strong><p>${esc(selected.suggestion)}</p>${selected.intake?importReminderDetails(c,client.name):''}</div><small class="muted">${selected.intake?'Lembrete de importação. Não é uma análise jurídica.':'Exemplo de revisão. Validação jurídica necessária.'}</small>${button(icon(selected.resolved?'clock':'check')+(selected.resolved?' Reabrir revisão':' Marcar como revisado'),'resolve',`btn full ${selected.resolved?'':'primary'}`,`data-id="${esc(selected.id)}"`)}<span class="review-state">${selected.resolved?'Revisado em '+date(selected.resolvedAt):'Identificado em '+date(selected.date)}</span></div>`:`<div class="review-box"><h3>${c.imported?'Documento disponível para consulta':'Visão do documento'}</h3><p>${c.imported?'A importação não realiza análise jurídica. Para conferir os dados, abra o lembrete no trecho correspondente.':'Selecione um alerta no documento para ver o contexto e a sugestão de revisão.'}</p></div>`}<div class="timeline"><h3>${icon('clock')} Linha do tempo</h3>${[...c.timeline].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="timeline-event"><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert?button('Ver trecho '+icon('arrow'),'focus-alert','text-btn',`data-id="${esc(t.alert)}"`):''}</div>`).join('')}</div></aside></div>`;
   }else if(ui.drawer==='import'){
     html=importForm();
   }else{
@@ -342,21 +354,24 @@ if(typeof document!=='undefined'){
 document.addEventListener('click',event=>{
   const el=event.target.closest('[data-action]');if(!el)return;const action=el.dataset.action,id=el.dataset.id;if(action==='backdrop'&&event.target!==el)return;event.preventDefault();
   if(action==='nav'){nav(el.dataset.page);}
-  else if(action==='menu'){ui.menu=!ui.menu;render();}
+  else if(action==='menu'){setMenu(!ui.menu);}
+  else if(action==='dismiss-menu'){setMenu(false);}
   else if(action==='clear'){ui.query='';ui.category='Todas';ui.severity='Todas';ui.client='Todos';ui.alertStatus='Abertos';render();}
-  else if(action==='client'){if(ui.drawer)closeDrawer();nav('contracts',id);}
+  else if(action==='client'){if(ui.drawer)closeDrawer();nav('contracts',{client:id});}
   else if(action==='alert-contract'){
     const c=getContract(id);
     closeDrawer();
-    nav('contracts',c.client,id);
+    nav('contracts',{client:c.client,expanded:id});
     document.querySelector('.contract-summary[aria-expanded="true"]')?.focus();
   }
   else if(action==='expand'){ui.expanded=ui.expanded===id?null:id;const y=window.scrollY;render();window.scrollTo(0,y);document.querySelector(`.contract-summary[data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});}
-  else if(action==='category'){nav('alerts');ui.category=el.dataset.category;render();}
+  else if(action==='category'){nav('alerts',{category:el.dataset.category});}
   else if(action==='category-filter'){ui.category=el.dataset.category;render();}
   else if(action==='contract'){openDrawer('document',id);}
   else if(action==='alert'||action==='focus-alert'){const a=db.alerts.find(a=>a.id===id);openDrawer('document',a.contract,a.clause,a.id);}
   else if(action==='source'){openDrawer('document',id,el.dataset.clause);}
+  else if(action==='review-details'){jumpToDocumentSection('review-details');}
+  else if(action==='review-clause'){jumpToDocumentSection('clause-'+ui.clause);}
   else if(action==='close'){closeDrawer();}
   else if(action==='backdrop'&&event.target===el){closeDrawer();}
   else if(action==='import'){openDrawer('import');}
@@ -411,15 +426,23 @@ document.addEventListener('submit',event=>{
     closeDrawer();
     ui.contract=contract.id;
     ui.chat=[];
-    nav('contracts',contract.client,contract.id);
+    nav('contracts',{client:contract.client,expanded:contract.id});
     const summary=document.querySelector(`[data-action="expand"][data-id="${contract.id}"]`);
     summary?.focus();
     toast('Documento adicionado. Confira o lembrete de revisão no contrato.');
   }
 });
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){if(ui.drawer)closeDrawer();else if(ui.menu){ui.menu=false;render();}}
+  if(event.key==='Escape'){if(ui.drawer)closeDrawer();else if(ui.menu&&document.querySelector('[data-action="menu"]').offsetParent!==null){setMenu(false);}}
   if(event.key==='Enter'&&!event.shiftKey&&event.target.id==='question'){event.preventDefault();document.getElementById('chat-form').requestSubmit();}
+  if(event.key==='Tab'&&ui.menu&&!ui.drawer&&document.querySelector('[data-action="menu"]').offsetParent!==null){
+    const focusable=[...document.querySelectorAll('#primary-sidebar button,#primary-sidebar a[href],[data-action="menu"]')].filter(el=>!el.disabled&&el.offsetParent!==null);
+    const active=document.activeElement;
+    if(!focusable.includes(active)||active===(event.shiftKey?focusable[0]:focusable.at(-1))){
+      event.preventDefault();
+      (event.shiftKey?focusable.at(-1):focusable[0])?.focus();
+    }
+  }
   if(event.key==='Tab'&&ui.drawer){const dialog=document.querySelector('.dialog'),focusable=[...dialog.querySelectorAll('button,input,select,textarea,a[href]')].filter(e=>!e.disabled&&e.offsetParent!==null);const first=focusable[0],last=focusable.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&(document.activeElement===last||document.activeElement===dialog)){event.preventDefault();first?.focus();}}
 });
 render();

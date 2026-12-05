@@ -1,5 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {runInNewContext}=require('node:vm');
 const {seed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
@@ -237,4 +239,55 @@ test('a pending import reminder supplements review answers without replacing doc
   const resolved=answer(reviewQuestion,imported.contract,[{...alert,resolved:true}]);
   assert.ok(resolved.includes(esc(reviewText)));
   assert.ok(!resolved.includes(alert.title));
+});
+
+test('mobile navigation exposes its open state and restores or moves focus',()=>{
+  const handlers={},app={},controls={};
+  const firstItem='#primary-nav [aria-current="page"]',menuToggle='[data-action="menu"]';
+  let focused,scroll;
+  const focusTarget=name=>controls[name]??={offsetParent:{},focus(){focused=name;document.activeElement=this;}};
+  const document={
+    addEventListener(type,handler){handlers[type]=handler;},
+    getElementById(id){return id==='app'?app:focusTarget(id);},
+    querySelector:focusTarget,
+    querySelectorAll(){return [focusTarget(firstItem),focusTarget(menuToggle)];},
+  };
+  const window={scrollTo(...position){scroll=position;}};
+  runInNewContext(readFileSync(require.resolve('../static/app.js'),'utf8'),{document,window});
+  const click=(action,data={})=>{
+    const el={dataset:{action,...data},closest(){return this;}};
+    handlers.click({target:el,preventDefault(){}});
+  };
+  const tab=shiftKey=>{
+    let prevented=false;
+    handlers.keydown({key:'Tab',shiftKey,preventDefault(){prevented=true;}});
+    return prevented;
+  };
+  assert.match(app.innerHTML,/aria-controls="primary-sidebar" aria-expanded="false"/);
+  click('menu');
+  assert.match(app.innerHTML,/aria-expanded="true"/);
+  assert.equal(focused,'#primary-nav [aria-current="page"]');
+  assert.equal(tab(true),true);
+  assert.equal(focused,menuToggle);
+  assert.equal(tab(false),true);
+  assert.equal(focused,firstItem);
+  handlers.keydown({key:'Escape'});
+  assert.match(app.innerHTML,/aria-expanded="false"/);
+  assert.equal(focused,'[data-action="menu"]');
+  assert.equal(tab(false),false);
+  click('menu');
+  click('dismiss-menu');
+  assert.match(app.innerHTML,/aria-expanded="false"/);
+  assert.equal(focused,'[data-action="menu"]');
+  click('menu');
+  click('nav',{page:'clients'});
+  assert.match(app.innerHTML,/<h1>Clientes<\/h1>/);
+  assert.match(app.innerHTML,/aria-expanded="false"/);
+  assert.equal(focused,'main');
+  assert.deepEqual(scroll,[0,0]);
+  const client=seed().clients[0];
+  click('client',{id:client.id});
+  assert.match(app.innerHTML,/<h1>Contratos<\/h1>/);
+  assert.ok(app.innerHTML.includes(`value="${client.id}" selected`));
+  assert.equal(focused,'main');
 });
