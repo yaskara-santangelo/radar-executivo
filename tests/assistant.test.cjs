@@ -94,6 +94,19 @@ test('numbered import clauses keep continuation paragraphs in scope until the ne
   assert.deepEqual(sources(html),['p1']);
 });
 
+test('an annex or a new section stops clause inheritance, including a heading within a stored chunk',()=>{
+  for(const texts of [
+    ['CLÁUSULA 2 — Regularização.','A remessa deve ocorrer até 15 de março de 2026.','Anexo I — Fiscalização','A inspeção ocorrerá até 20 de abril de 2026.'],
+    ['CLÁUSULA 2 — Regularização.\nA remessa deve ocorrer até 15 de março de 2026.\nSeção III — Fiscalização\nA inspeção ocorrerá até 20 de abril de 2026.'],
+  ]){
+    const c={...letter,clauses:texts.map((text,i)=>({id:'p'+i,title:'Trecho '+(i+1),text}))};
+    const html=answer('Qual é o prazo da cláusula 2?',c);
+    assert.match(html,/15 de março de 2026/);
+    assert.doesNotMatch(html,/20 de abril de 2026/);
+    assert.match(answer('Qual é o prazo?',c),/20 de abril de 2026/);
+  }
+});
+
 test('clause changes cite the recorded before and after text without claiming to compare versions',()=>{
   const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
   assert.match(html,/O Radar não tem outra versão/);

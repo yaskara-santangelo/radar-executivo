@@ -148,6 +148,9 @@ function renderOverlay(){
 const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao mostre fale pode preciso quero saber contrato documento carta favor explique todos todas quem mudou clausula prazo prazos vence vencimento risco riscos partes obrigacao obrigacoes multa multas penalidade penalidades sancao sancoes consequencia consequencias data termina alteracao mudanca anterior versao deve dias previstos previstas envolvidas aplicavel aplicaveis'.split(' '));
 const clauseReference=/\bclausulas?\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)(?!\d|\.\d)|(?<![\w.])(\d+(?:\.\d+)*)[ªº]?\s+clausula\b/g;
 const clauseHeading=/^\s*(?:clausula\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)|(\d+(?:\.\d+)*)(?=[.)-](?!\d)|\s+[–—-]))/;
+const sectionHeading=String.raw`(?:anexos?|ap[eê]ndice|adendo|se[cç][aã]o|cap[ií]tulo|t[ií]tulo|parte)\b(?:[ \t]+(?:[ivxlcdm]+|\d+(?:\.\d+)*|[a-z])\b|[ \t]*(?=[.:–—-]|$))`;
+const startsSection=new RegExp('^'+sectionHeading,'i');
+const sectionBreak=new RegExp('\\n(?=[ \\t]*'+sectionHeading+')','im');
 const sentences=new Intl.Segmenter('pt-BR',{granularity:'sentence'});
 const months='janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
 const datePattern=new RegExp(String.raw`\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})([/.-])(\d{1,2})\5(\d{4})|(\d{1,2})(?:[º°]|o)?\s+de\s+(${months.join('|')})(?:\s+de|\s*,)?\s+(\d{4}))\b`,'g');
@@ -168,10 +171,11 @@ function clauseNumber(cl){
 function documentClauses(c){
   if(!c.imported)return c.clauses;
   let number=null;
-  return c.clauses.map(cl=>{
-    number=clauseNumber(cl)||number;
-    return number?{...cl,number}:cl;
-  });
+  return c.clauses.flatMap(cl=>cl.text.split(sectionBreak).map(text=>{
+    const part={...cl,text};
+    number=startsSection.test(text.trimStart())?null:clauseNumber(part)||number;
+    return number?{...part,number}:part;
+  }));
 }
 function clauseLabel(cl){
   const number=clauseNumber(cl);
