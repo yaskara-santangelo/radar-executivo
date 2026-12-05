@@ -148,7 +148,8 @@ function renderOverlay(){
 const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao uma mostre fale pode preciso quero saber contrato documento carta favor explique todos todas'.split(' '));
 function answer(question,c){
   const q=norm(question);
-  if(/linha do tempo|cronolog|historico|acontec/.test(q)){
+  const historicalDate=/\bquando\b/.test(q)&&/assin|receb|importad|revisad|alterad|excluid|enviad|notific/.test(q)&&!/pagar|pagamento|vencimento|multa|rescis|reajust/.test(q);
+  if(/linha do tempo|cronolog|historico|acontec/.test(q)||historicalDate){
     const events=[...c.timeline].sort((a,b)=>a.date.localeCompare(b.date));
     const matches=[];const expression=/\b(\d{2})\/(\d{2})\/(\d{4})\b/g;
     c.clauses.forEach(cl=>{for(const m of cl.text.matchAll(expression)){const value=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(value+'T12:00:00');if(!Number.isNaN(+d)&&d.toISOString().slice(0,10)===value)matches.push({date:value,text:cl.text.slice(Math.max(0,m.index-70),Math.min(cl.text.length,m.index+180)),clause:cl.id});}});
