@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,answer,esc,norm}=require('../static/app.js');
+const {seed,answer,esc,norm,saveSnapshot}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -122,4 +122,33 @@ test('review answers link to the specific alert, while document citations open o
   assert.match(review,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
   assert.match(review,/Fonte: Cláusula 2 · CT-2026-006/);
   assert.match(answer('O que mudou na cláusula 2?',c),/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
+});
+
+test('restoring demo does not retain imported clients or edited seed objects',()=>{
+  const first=seed();first.clients.push({id:'new-client',name:'Novo cliente'});first.clients[0].name='Alterado';
+  const restored=seed();assert.equal(restored.clients.length,5);assert.equal(restored.clients[0].name,'Aurora Tecnologia');
+});
+test('when-to-pay question retrieves payment terms rather than timeline',()=>{
+  const c=seed().contracts[0],html=answer('Quando devo pagar?',c);
+  assert.ok(html.includes(esc(c.clauses.find(cl=>cl.id==='pagamento').text)));
+  assert.ok(!html.includes('Linha do tempo disponível'));
+});
+test('signature and receipt date questions include recorded events',()=>{
+  const c=seed().contracts[0];
+  for(const question of ['Quando o contrato foi assinado?','Quando o documento foi recebido?']){
+    const html=answer(question,c);assert.match(html,/Linha do tempo disponível/);
+    assert.match(html,/Assinatura do contrato/);assert.match(html,/15 de jan/);
+    assert.match(html,/Documento recebido para revisão/);assert.match(html,/24 de nov/);
+  }
+});
+test('a stale tab cannot overwrite a newer stored portfolio',()=>{
+  let stored=null;const storage={getItem:()=>stored,setItem:(_key,value)=>stored=value};
+  const first=saveSnapshot(storage,null,{contracts:['original']});assert.equal(first.ok,true);
+  const newer=saveSnapshot(storage,first.value,{contracts:['original','new-document']});assert.equal(newer.ok,true);
+  const stale=saveSnapshot(storage,first.value,{contracts:['original'],reviewed:true});
+  assert.equal(stale.ok,false);assert.equal(stale.reason,'conflict');assert.equal(stored,newer.value);
+});
+test('quota failures throw without claiming a successful save',()=>{
+  const storage={getItem:()=>null,setItem:()=>{throw new Error('QuotaExceededError');}};
+  assert.throws(()=>saveSnapshot(storage,null,seed()),/QuotaExceededError/);
 });

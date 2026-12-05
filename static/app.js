@@ -54,17 +54,27 @@ function seed(){
   contracts[5].clauses.find(c=>c.id==='pagamento').text='O valor mensal será de R$ 24.000. O pagamento será realizado em até 60 dias após a emissão da nota fiscal. Na versão anterior, o prazo previsto era de 30 dias.';
   contracts[3].clauses.find(c=>c.id==='foro').text='[Trecho excluído na versão de 01/12/2026] A contratada apresentará garantia de execução correspondente a 5% do valor total contratado.';
   for(const a of alerts){a.resolved=false;contracts.find(c=>c.id===a.contract).timeline.push({date:a.date,title:a.change,text:a.title,alert:a.id});}
-  return {version:1,clients:clientsSeed,contracts,alerts};
+  return {version:1,clients:clientsSeed.map(client=>({...client})),contracts,alerts};
 }
-let db;
-try{const saved=JSON.parse(localStorage.getItem('radar-executivo-v1'));db=saved?.version===1&&Array.isArray(saved.contracts)&&Array.isArray(saved.clients)&&Array.isArray(saved.alerts)?saved:seed();}catch{db=seed();}
-let ui={page:'overview',query:'',category:'Todas',severity:'Todas',alertStatus:'Abertos',client:'Todos',expanded:null,drawer:null,drawerContract:null,drawerAlert:null,contract:null,clause:null,chat:[],question:'',menu:false};
+const STORAGE_KEY='radar-executivo-v1';
+let db,storedSnapshot=null;
+try{storedSnapshot=localStorage.getItem(STORAGE_KEY);const saved=JSON.parse(storedSnapshot);db=saved?.version===1&&Array.isArray(saved.contracts)&&Array.isArray(saved.clients)&&Array.isArray(saved.alerts)?saved:seed();}catch{db=seed();}
+let committedSnapshot=JSON.stringify(db);
+let ui={page:'overview',query:'',category:'Todas',severity:'Todas',alertStatus:'Abertos',client:'Todos',expanded:null,drawer:null,drawerContract:null,drawerAlert:null,contract:null,clause:null,chat:[],question:'',menu:false,storageError:''};
 let returnFocus=null;
 const getClient=id=>db.clients.find(c=>c.id===id);
 const getContract=id=>db.contracts.find(c=>c.id===id);
 const activeAlerts=()=>db.alerts.filter(a=>!a.resolved);
 const contractAlerts=id=>activeAlerts().filter(a=>a.contract===id);
-function persist(){try{localStorage.setItem('radar-executivo-v1',JSON.stringify(db));return true;}catch{toast('Não foi possível salvar neste navegador. Exporte seus dados antes de sair.');return false;}}
+function saveSnapshot(storage,expected,next){
+  if(storage.getItem(STORAGE_KEY)!==expected)return {ok:false,reason:'conflict'};
+  const value=JSON.stringify(next);storage.setItem(STORAGE_KEY,value);return {ok:true,value};
+}
+function persist(){
+  try{const result=saveSnapshot(localStorage,storedSnapshot,db);if(!result.ok){ui.storageError='Outra aba alterou a carteira. Esta alteração não foi salva. Recarregue a página antes de tentar novamente.';}else{storedSnapshot=result.value;committedSnapshot=result.value;ui.storageError='';return true;}}
+  catch{ui.storageError='Não foi possível salvar: o armazenamento está cheio ou indisponível. Esta alteração não foi aplicada. Exporte seus dados antes de liberar espaço.';}
+  db=JSON.parse(committedSnapshot);toast(ui.storageError);return false;
+}
 function toast(message){const el=document.getElementById('toast');el.textContent=message;el.classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('visible'),5000);}
 const button=(label,action,cls='btn',attrs='')=>`<button class="${cls}" data-action="${action}" ${attrs}>${label}</button>`;
 const avatar=c=>`<span class="avatar ${c.color}">${esc(c.initials)}</span>`;
@@ -85,6 +95,7 @@ function render(){
   </aside>
   <div class="app-shell"><header class="topbar">${button(icon('menu'),'menu','icon-btn mobile-only','aria-label="Abrir navegação"')}<div class="breadcrumb">Meu escritório <span>/</span> <strong>${titles[ui.page]}</strong></div><div class="topbar-right"><span class="demo-pill"><span></span> Demonstração</span>${button(icon('bell')+`<span class="notification-dot"></span>`,'nav','icon-btn','data-page="alerts" aria-label="Ver alertas"')}<span class="avatar small blue">YS</span></div></header>
   <main id="main" tabindex="-1"><div class="demo-notice">${icon('info')}<span>Dados fictícios para explorar a plataforma. Documentos importados ficam apenas neste navegador.</span>${button('Sobre esta versão','about','text-btn')}</div>
+  ${ui.storageError?`<div class="storage-warning" role="alert">${icon('info')}<span>${esc(ui.storageError)}</span></div>`:''}
   ${ui.page==='overview'?overview():ui.page==='contracts'?contractsPage():ui.page==='clients'?clientsPage():ui.page==='alerts'?alertsPage():assistantPage()}
   <footer>Radar Executivo <span>Clareza para decidir. Segurança para agir.</span><div>${button('Exportar dados','export','footer-btn')}<span>·</span>${button('Restaurar demonstração','reset','footer-btn')}</div></footer></main></div>`;
   if(ui.drawer)renderOverlay();
@@ -194,13 +205,19 @@ function deadlineScore(text){
   if(duration&&/\b(?:apos|a contar|dentro de|em)\b/.test(text))return 6;
   return 0;
 }
+function historicalDateTerm(q){
+  return /\b(?:quando|em que data|em qual data)\b/.test(q)&&!/\b(?:prazo\w*|venc\w*|pagar|pagamento|multa|rescis\w*|reajust\w*|devo|devemos|deve)\b/.test(q)
+    ?q.match(/assin|receb|importad|revisad|alterad|excluid|enviad|notific/)?.[0]:null;
+}
 function intentFor(q){
   if(/\b(?:linha do tempo|cronologi\w*|historico|sequencia dos fatos|o que aconteceu)\b/.test(q))return 'timeline';
+  if(historicalDateTerm(q))return 'eventDate';
   if(/\b(?:mudou|mudanca\w*|alterad\w*|alteracao\w*|excluid\w*|exclusao|diferenca\w*|versao anterior|redacao anterior|compar\w*|aditiv\w*)\b/.test(q))return 'change';
   if(/\b(?:risco\w*|multas?|penalidad\w*|sanc(?:ao|oes)|consequencia\w*|descumpr\w*|inadimplemento|pontos? de atencao)\b/.test(q))return 'risk';
   if(/\b(?:prazo\w*|venc\w*|vigencia|expira\w*|data[- ]limite|ate quando|quanto tempo|quantos dias|quando termina|quando .*deve)\b/.test(q))return 'deadline';
   if(/\b(?:alerta\w*|revisao|revisad\w*)\b/.test(q))return 'review';
   if(/\b(?:quem|partes|cnpj|cpf|signatari\w*|obrigac\w*|responsab\w*|dever\w*)\b/.test(q))return 'parties';
+  if(/\bquando (?:eu )?(?:(?:devo|devemos|deverei|preciso|precisamos|tenho que|temos que) )?pagar\b/.test(q))return 'search';
   if(/\b(?:quando|em que data|em qual data)\b/.test(q))return 'eventDate';
   return 'search';
 }
@@ -252,6 +269,8 @@ function answer(question,c){
   if(intents[intent]){
     const [title,missing,score]=intents[intent];
     const ranked=rankEvidence(clauses,words,score,!refs.length&&!identityQuestion);
+    const historical=intent==='eventDate'&&historicalDateTerm(q);
+    if(!ranked.length&&historical&&c.timeline?.some(t=>norm(t.title+' '+t.text).includes(historical)))return timelineAnswer(c,clauses);
     const alerts=intent==='risk'&&!words.length?alertAnswer(c,clauses):'';
     return (ranked.length?'<p><strong>'+title+'</strong></p>'+renderRanked(intent==='eventDate'?ranked.slice(0,1):ranked):'<p>'+missing+'</p>')+alerts+note;
   }
@@ -282,13 +301,13 @@ document.addEventListener('click',event=>{
   else if(action==='backdrop'&&event.target===el){closeDrawer();}
   else if(action==='import'){openDrawer('import');}
   else if(action==='about'){openDrawer('about');}
-  else if(action==='resolve'){const a=db.alerts.find(a=>a.id===id);a.resolved=!a.resolved;a.resolvedAt=new Date().toISOString();const c=getContract(a.contract);c.updated=a.resolvedAt;c.timeline.push({date:a.resolvedAt,title:a.resolved?'Revisão concluída':'Revisão reaberta',text:a.title,alert:a.id});persist();render();toast(a.resolved?'Alerta marcado como revisado.':'Alerta reaberto.');}
+  else if(action==='resolve'){const a=db.alerts.find(a=>a.id===id);a.resolved=!a.resolved;a.resolvedAt=new Date().toISOString();const c=getContract(a.contract);c.updated=a.resolvedAt;c.timeline.push({date:a.resolvedAt,title:a.resolved?'Revisão concluída':'Revisão reaberta',text:a.title,alert:a.id});if(!persist()){render();return;}render();toast(a.resolved?'Alerta marcado como revisado.':'Alerta reaberto.');}
   else if(action==='ask-contract'||action==='drawer-ask'){const selected=id||ui.drawerContract;closeDrawer();ui.contract=selected;ui.chat=[];nav('assistant');}
   else if(action==='suggestion'){ask(el.dataset.question);}
   else if(action==='clear-chat'){ui.chat=[];render();}
   else if(action==='download'){const c=getContract(ui.drawerContract);download(c.title+'\n\n'+c.clauses.map(cl=>cl.title+'\n'+cl.text).join('\n\n'),c.code+'.txt');}
   else if(action==='export'){download(JSON.stringify(db,null,2),'radar-executivo-dados.json','application/json');toast('Cópia dos dados exportada.');}
-  else if(action==='reset'){if(confirm('Restaurar os dados de demonstração? Os documentos importados e suas revisões serão removidos deste navegador. Exporte uma cópia antes de continuar.')){db=seed();persist();ui.chat=[];ui.contract=null;nav('overview');toast('Demonstração restaurada.');}}
+  else if(action==='reset'){if(confirm('Restaurar os dados de demonstração? Os documentos importados e suas revisões serão removidos deste navegador. Exporte uma cópia antes de continuar.')){db=seed();if(!persist()){render();return;}ui.chat=[];ui.contract=null;nav('overview');toast('Demonstração restaurada.');}}
 });
 document.addEventListener('input',event=>{
   if(event.target.id==='search'){const pos=event.target.selectionStart;ui.query=event.target.value;render();const input=document.getElementById('search');input.focus();try{input.setSelectionRange(pos,pos);}catch{/* Search fields may not expose selection. */}}
@@ -325,7 +344,7 @@ document.addEventListener('submit',event=>{
     const chunks=[];for(const p of paragraphs){for(let i=0;i<p.length;i+=2500)chunks.push(p.slice(i,i+2500));}
     const now=new Date().toISOString(),id='ct-'+crypto.randomUUID(),kind=document.getElementById('document-kind').value;
     db.contracts.push({id,code:(kind==='Carta'?'CA':'CT')+'-IMP-'+String(db.contracts.filter(c=>c.imported).length+1).padStart(3,'0'),client,title,amount:amount===''?null:Number(amount),start:null,end:document.getElementById('document-end').value||null,updated:now,reviewed:false,imported:true,clauses:chunks.map((p,i)=>({id:'p'+i,title:'Trecho '+(i+1),text:p})),timeline:[{date:now,title:kind+' importado',text:'Texto disponibilizado para consulta neste navegador. Não revisado automaticamente.'}]});
-    persist();closeDrawer();nav('assistant');ui.contract=id;ui.chat=[];render();toast('Documento adicionado. Faça uma pergunta para localizar trechos.');
+    if(!persist()){error.textContent=ui.storageError;return;}closeDrawer();ui.contract=id;ui.chat=[];nav('assistant');toast('Documento adicionado. Faça uma pergunta para localizar trechos.');
   }
 });
 document.addEventListener('keydown',event=>{
@@ -335,4 +354,4 @@ document.addEventListener('keydown',event=>{
 });
 render();
 }
-if(typeof module!=='undefined')module.exports={seed,answer,norm,esc,date};
+if(typeof module!=='undefined')module.exports={seed,answer,norm,esc,date,saveSnapshot};
