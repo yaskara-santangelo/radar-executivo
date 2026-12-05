@@ -209,6 +209,16 @@ test('a letter receipt date is not evidence of when it was sent',()=>{
   assert.deepEqual(sources(answer('Quando a carta foi enviada?',c)),['p0']);
 });
 
+test('a comma-delimited aside does not steal the date from the signing event',()=>{
+  const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text:'O contrato foi recebido e em 2 de março de 2026, conforme combinado, assinou-se o instrumento.'}]};
+  const receipt=answer('Quando foi recebido o contrato?',c);
+  assert.match(receipt,/Não encontrei uma data explícita/);
+  assert.deepEqual(sources(receipt),[]);
+  const signature=answer('Quando foi assinado o contrato?',c);
+  assert.match(signature,/2 de março de 2026/);
+  assert.deepEqual(sources(signature),['p0']);
+});
+
 test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
   const c=seed().contracts[5];
   const review=answer('Quais pontos precisam de revisão?',c);
