@@ -59,6 +59,15 @@ test('a generic deadline question does not require the source to literally say p
   assert.deepEqual(sources(html),['p1']);
 });
 
+test('current payment deadline excludes wording explicitly marked as superseded',()=>{
+  const c={...letter,clauses:[{id:'payment',title:'Cláusula 2',text:'Na versão anterior, o prazo de pagamento era de 30 dias. O pagamento será realizado em até 60 dias após a emissão da nota fiscal.'}]};
+  const html=answer('Qual é o prazo de pagamento?',c);
+  assert.match(html,/60 dias após a emissão/);
+  assert.doesNotMatch(html,/30 dias/);
+  assert.deepEqual(sources(html),['payment']);
+  assert.match(answer('O que mudou na cláusula 2?',c),/30 dias/);
+});
+
 test('numbered clause queries use exact legal numbers and never infer them from chunk numbers',()=>{
   const html=answer('O que mudou na cláusula 2?',letter);
   assert.match(html,/Não há outra versão para comparar/);

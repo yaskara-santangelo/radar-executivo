@@ -203,6 +203,8 @@ const obligationEvidence=/\b(?:dever[ao]\w*|obriga(?:m-se|cao|coes)|compromet\w*
 const identityScore=text=>partyIdentity.test(text)?10:0;
 const obligationScore=text=>obligationEvidence.test(text)?(partyEvidence.test(text)?10:5):0;
 function deadlineScore(text){
+  const previous=/\b(?:na (?:versao|redacao) anterior|anteriormente|antes da alteracao|antes (?:era|previa)|prazo (?:anterior|revogado))\b/.test(text);
+  if(previous&&!/\b(?:agora|atualmente|prazo atual|novo prazo|passou (?:de|a))\b/.test(text))return 0;
   const duration=/\b(?:\d+|um|uma|dois|duas|tres|cinco|dez|quinze|trinta|sessenta|noventa)\s+(?:dias?|mes(?:es)?|anos?|horas?|semanas?)\b/.test(text);
   const limit=/\b(?:ate|prazo|antecedencia|venc\w*|vigencia|expira\w*|validade|termino|data[- ]limite|limite de)\b/.test(text);
   const dated=datesIn(text).length||/\b(?:dia\s+\d{1,2}|primeiro dia|ultimo dia)\b/.test(text);
