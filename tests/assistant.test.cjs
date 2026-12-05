@@ -359,12 +359,32 @@ test('a factual question mentioning review points cites the fact and adds the al
   for(const question of [
     'Para os pontos de revisão, qual é o valor mensal da cláusula 2?',
     'Qual é o valor mensal da cláusula 2 e quais são os pontos de revisão?',
+    'Na cláusula 2, para os pontos de revisão, qual é o valor mensal?',
   ]){
     const html=answer(question,payment);
     assert.match(html,/O valor mensal será de R\$ 24\.000/);
     assert.match(html,/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
     assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+    assert.equal([...html.matchAll(/data-action="alert"/g)].length,1);
     assert.ok(html.indexOf('R$ 24.000')<html.indexOf('Prazo de pagamento alterado'));
+  }
+});
+
+test('mixed deadline questions use normal deadline evidence and only the named clause alerts',()=>{
+  const {contracts,alerts}=seed();
+  const payment=contracts.find(c=>c.id==='ct6');
+  const paymentAlert=alerts.find(a=>a.id==='a4');
+  const durationAlert={...paymentAlert,id:'duration-alert',clause:'vigencia',title:'Conferir aviso de rescisão',change:'Exceção identificada'};
+  for(const question of [
+    'Para os pontos de revisão, até quando vale o prazo da cláusula 3?',
+    'Para os pontos de revisão, quantos dias de antecedência exige a cláusula 3?',
+  ]){
+    const html=answer(question,payment,[paymentAlert,durationAlert]);
+    assert.match(html,/Prazo indicado no documento/);
+    assert.match(html,/antecedência mínima de 30 dias/);
+    assert.match(html,/data-action="source"[^>]*data-clause="vigencia"/);
+    assert.match(html,/data-action="alert"[^>]*data-id="duration-alert" data-clause="vigencia"/);
+    assert.doesNotMatch(html,/data-id="a4"|Trechos relacionados à sua pergunta/);
   }
 });
 
