@@ -357,6 +357,7 @@ function eventDateScore(text,term){
 }
 function intentFor(q){
   if(/\b(?:linha do tempo|cronologi\w*|historico|sequencia dos fatos|o que aconteceu)\b/.test(q))return 'timeline';
+  if(/\bpontos? (?:de revisao|(?:que )?precisam? de revisao)\b/.test(q))return 'review';
   if(/\bquando\b.*\b(?:necessari[oa]|obrigatori[oa]|exigid[oa])\b/.test(q))return 'search';
   if(historicalDateTerm(q))return 'eventDate';
   if(/\b(?:mudou|mudanca\w*|alterad\w*|alteracao\w*|excluid\w*|exclusao|diferenca\w*|versao anterior|redacao anterior|compar\w*|aditiv\w*)\b/.test(q))return 'change';

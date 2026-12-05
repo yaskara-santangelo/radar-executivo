@@ -342,6 +342,16 @@ test('an aside or emphasis does not attach a coordinated signing date to the ear
   }
 });
 
+test('explicit review points about a clause value include its open payment alert',()=>{
+  const {contracts,alerts}=seed();
+  const payment=contracts.find(c=>c.id==='ct6');
+  const html=answer('Pontos de revisão sobre o valor na cláusula 2',payment,alerts.filter(a=>a.contract===payment.id));
+  assert.match(html,/Prazo de pagamento alterado/);
+  assert.match(html,/Em aberto/);
+  assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+  assert.deepEqual(sources(html),['pagamento']);
+});
+
 test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
   const c=seed().contracts[5];
   const review=answer('Quais pontos precisam de revisão?',c);
