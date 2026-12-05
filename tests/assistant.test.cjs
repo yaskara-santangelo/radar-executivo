@@ -33,3 +33,8 @@ test('restoring demo does not retain imported clients or edited seed objects',()
   const first=seed();first.clients.push({id:'new-client',name:'Novo cliente'});first.clients[0].name='Alterado';
   const restored=seed();assert.equal(restored.clients.length,5);assert.equal(restored.clients[0].name,'Aurora Tecnologia');
 });
+test('when-to-pay question retrieves payment terms rather than timeline',()=>{
+  const c=seed().contracts[0],html=answer('Quando devo pagar?',c);
+  assert.ok(html.includes(esc(c.clauses.find(cl=>cl.id==='pagamento').text)));
+  assert.ok(!html.includes('Linha do tempo disponível'));
+});
