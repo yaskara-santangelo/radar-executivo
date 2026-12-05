@@ -52,6 +52,13 @@ test('deadline questions phrased with quando cite the passage that sets the dead
   assert.match(html,/data-action="source"/);
 });
 
+test('a generic deadline question does not require the source to literally say prazo',()=>{
+  const html=answer('Qual é o prazo?',letter);
+  assert.match(html,/Prazo indicado no documento/);
+  assert.match(html,/regularizar a entrega até 15 de março de 2026/);
+  assert.deepEqual(sources(html),['p1']);
+});
+
 test('numbered clause queries use exact legal numbers and never infer them from chunk numbers',()=>{
   const html=answer('O que mudou na cláusula 2?',letter);
   assert.match(html,/Não há outra versão para comparar/);
@@ -91,6 +98,18 @@ test('questions about parties and obligations cite identification and attributio
   const obligation=answer('Quem deve regularizar a entrega?',letter);
   assert.match(obligation,/A fornecedora deverá regularizar a entrega/);
   assert.deepEqual(sources(obligation),['p1']);
+});
+
+test('combined parties and obligations questions cite evidence for both requests',()=>{
+  for(const question of ['Quem são as partes / obrigações?','Quem são as partes e quais são as obrigações?']){
+    const html=answer(question,letter);
+    assert.match(html,/Partes identificadas/);
+    assert.match(html,/Aurora Ltda/);
+    assert.match(html,/Fornecedora Brasil Ltda/);
+    assert.match(html,/Obrigações mencionadas/);
+    assert.match(html,/A fornecedora deverá regularizar a entrega/);
+    assert.deepEqual(sources(html),['p3','p1']);
+  }
 });
 
 test('timeline orders Portuguese and numeric dates and keeps separate events on the same day',()=>{

@@ -197,6 +197,8 @@ const riskEvidence=/\b(?:multas?|penalidad\w*|sanc(?:ao|oes)|indeniz\w*|juros|pe
 const partyEvidence=/\b(?:contratante|contratad[oa]|fornecedor[ae]?s?|comprador[ae]?s?|vendedor[ae]?s?|locador[ae]?s?|locatari[oa]s?|notificad[oa]|notificante|beneficiari[oa]|partes|cnpj|cpf)\b/;
 const partyIdentity=/\b(?:cnpj|cpf|(?:a |o )?seguir denominad\w+|doravante denominad\w+|(?:contratante|contratad[oa]|fornecedor[ae]?|notificante|notificad[oa])\s*:)/;
 const obligationEvidence=/\b(?:dever[ao]\w*|obriga(?:m-se|cao|coes)|compromet\w*|cabe [aao]|responsabil\w*|devida|fica a cargo|sera(?:o)? (?:fornecid|pag|entreg|realiz)|obrigatori\w*)/;
+const identityScore=text=>partyIdentity.test(text)?10:0;
+const obligationScore=text=>obligationEvidence.test(text)?(partyEvidence.test(text)?10:5):0;
 function deadlineScore(text){
   const duration=/\b(?:\d+|um|uma|dois|duas|tres|cinco|dez|quinze|trinta|sessenta|noventa)\s+(?:dias?|mes(?:es)?|anos?|horas?|semanas?)\b/.test(text);
   const limit=/\b(?:ate|prazo|antecedencia|venc\w*|vigencia|expira\w*|validade|termino|data[- ]limite|limite de)\b/.test(text);
@@ -223,7 +225,7 @@ function intentFor(q){
 }
 function queryWords(q){
   const words=q.split(/[^a-z0-9]+/).filter(w=>/[a-z]/.test(w)&&w.length>2&&!stopWords.has(w));
-  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|prazo|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']]];
+  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']]];
   for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
   return [...new Set(words)];
 }
@@ -252,6 +254,7 @@ function answer(question,c){
   const words=queryWords(q.replace(clauseReference,''));
   const note='<p class="answer-note">Confira o texto completo na fonte. Esta resposta não é um parecer jurídico.</p>';
   const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(c,cl,quotes)).join('');
+  const renderFinding=(title,missing,ranked)=>'<p>'+(ranked.length?'<strong>'+title+'</strong>':missing)+'</p>'+renderRanked(ranked);
   if(intent==='change'){
     const matches=rankEvidence(clauses,words,text=>changeEvidence.test(text)?8:0,!refs.length);
     return (matches.length
@@ -260,10 +263,18 @@ function answer(question,c){
     )+note;
   }
   const identityQuestion=/\b(?:quem (?:sao|e) (?:as partes|[ao] (?:contratante|contratad[oa]|fornecedor[ae]?))|quais (?:sao )?as partes|cnpj|cpf|signatari\w*)\b/.test(q);
+  const obligationQuestion=/\b(?:obrigac\w*|dever(?:es)?|responsab\w*)\b/g;
+  if(intent==='parties'&&identityQuestion&&q.search(obligationQuestion)!==-1){
+    const obligationWords=queryWords(q.replace(clauseReference,'').replace(obligationQuestion,''));
+    const identities=rankEvidence(clauses,[],identityScore,false);
+    const obligations=rankEvidence(clauses,obligationWords,obligationScore,!refs.length);
+    return renderFinding('Partes identificadas','Não encontrei a identificação das partes nos trechos consultados.',identities)+
+      renderFinding('Obrigações mencionadas','Não encontrei obrigações explícitas para essa pergunta nos trechos consultados.',obligations)+note;
+  }
   const intents={
     deadline:['Prazo indicado no documento','Não encontrei um prazo explícito para esse assunto nos trechos consultados.',deadlineScore],
     risk:['Consequências e condições previstas no texto','Não encontrei uma consequência expressa para essa pergunta. Isso não significa que não haja risco.',text=>riskEvidence.test(text)?8:0],
-    parties:['Partes e obrigações mencionadas no texto','Não encontrei um trecho que identifique as partes ou atribua essa obrigação.',text=>identityQuestion?(partyIdentity.test(text)?10:0):obligationEvidence.test(text)?(partyEvidence.test(text)?10:5):0],
+    parties:['Partes e obrigações mencionadas no texto','Não encontrei um trecho que identifique as partes ou atribua essa obrigação.',identityQuestion?identityScore:obligationScore],
     eventDate:['Data mencionada no documento','Não encontrei uma data explícita para esse assunto nos trechos consultados.',text=>datesIn(text).length?8:0],
   };
   if(intents[intent]){
@@ -272,7 +283,7 @@ function answer(question,c){
     const historical=intent==='eventDate'&&historicalDateTerm(q);
     if(!ranked.length&&historical&&c.timeline?.some(t=>norm(t.title+' '+t.text).includes(historical)))return timelineAnswer(c,clauses);
     const alerts=intent==='risk'&&!words.length?alertAnswer(c,clauses):'';
-    return (ranked.length?'<p><strong>'+title+'</strong></p>'+renderRanked(intent==='eventDate'?ranked.slice(0,1):ranked):'<p>'+missing+'</p>')+alerts+note;
+    return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+alerts+note;
   }
   const ranked=clauses.map(cl=>{
     const title=norm(cl.title),text=norm(cl.text);
