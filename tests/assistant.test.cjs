@@ -55,6 +55,13 @@ test('signature questions retain source clauses and dates written in words',()=>
   assert.match(html,/15 de janeiro de 2026/);assert.match(html,/data-clause="assinatura"/);
   assert.ok(!html.includes('Linha do tempo disponível'));
 });
+test('alert terms do not hide dates from recorded events',()=>{
+  const db=seed();
+  const receipt=answer('Quando o documento foi recebido para revisão?',db.contracts[0]);
+  assert.match(receipt,/Documento recebido para revisão/);assert.match(receipt,/24 de nov/);
+  const exclusion=answer('Quando a cláusula foi excluída?',db.contracts[3]);
+  assert.match(exclusion,/Cláusula excluída/);assert.match(exclusion,/01 de dez/);
+});
 test('a stale tab cannot overwrite a newer stored portfolio',()=>{
   let stored=null;const storage={getItem:()=>stored,setItem:(_key,value)=>stored=value};
   const first=saveSnapshot(storage,null,{contracts:['original']});assert.equal(first.ok,true);
