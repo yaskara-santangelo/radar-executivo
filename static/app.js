@@ -174,14 +174,17 @@ function source(c,cl,alert){
 function excerpt(c,cl,quotes,alert){
   return `<blockquote><strong>${esc(clauseLabel(cl))}</strong>${quotes.map(text=>`<p>${esc(text)}</p>`).join('')}${source(c,cl,alert)}</blockquote>`;
 }
+function recordedActivity(events,title){
+  if(!events.length)return '';
+  const activity=[...events].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert&&db.alerts.some(a=>a.id===t.alert)?button('Ver alerta','alert','source-link',`data-id="${esc(t.alert)}"`):''}</div>`).join('');
+  return `<p><strong>${title}</strong></p><div class="answer-timeline">${activity}</div>`;
+}
 function timelineAnswer(c,clauses){
-  const events=[...(c.timeline||[])].sort((a,b)=>a.date.localeCompare(b.date));
   const dated=clauses.flatMap(cl=>sections(cl.text).flatMap(text=>[...new Set(datesIn(text))].map(value=>({cl,text,value})))).sort((a,b)=>a.value.localeCompare(b.value));
   const excerpts=dated.map(({cl,text,value})=>`<blockquote><small>${date(value)}</small><p>${esc(text)}</p>${source(c,cl)}</blockquote>`).join('');
-  const activity=events.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert&&db.alerts.some(a=>a.id===t.alert)?button('Ver alerta','alert','source-link',`data-id="${esc(t.alert)}"`):''}</div>`).join('');
   return '<p><strong>Linha do tempo disponível</strong></p><p>Os trechos mostram o que o documento menciona em cada data. Um prazo citado não confirma que a ação foi realizada.</p><p><strong>Datas encontradas no documento</strong></p>'+
     (excerpts||'<p>Não encontrei datas explícitas nos trechos consultados.</p>')+
-    (activity?`<p><strong>Movimentações registradas no Radar</strong></p><div class="answer-timeline">${activity}</div>`:'');
+    recordedActivity(c.timeline||[],'Movimentações registradas no Radar');
 }
 function alertAnswer(c,clauses){
   const alerts=db.alerts.filter(a=>a.contract===c.id&&clauses.some(cl=>cl.id===a.clause));
@@ -213,6 +216,7 @@ function historicalDateTerm(q){
 }
 function intentFor(q){
   if(/\b(?:linha do tempo|cronologi\w*|historico|sequencia dos fatos|o que aconteceu)\b/.test(q))return 'timeline';
+  if(/\bquando\b.*\b(?:necessari[oa]|obrigatori[oa]|exigid[oa])\b/.test(q))return 'search';
   if(historicalDateTerm(q))return 'eventDate';
   if(/\b(?:mudou|mudanca\w*|alterad\w*|alteracao\w*|excluid\w*|exclusao|diferenca\w*|versao anterior|redacao anterior|compar\w*|aditiv\w*)\b/.test(q))return 'change';
   if(/\b(?:risco\w*|multas?|penalidad\w*|sanc(?:ao|oes)|consequencia\w*|descumpr\w*|inadimplemento|pontos? de atencao)\b/.test(q))return 'risk';
@@ -225,7 +229,7 @@ function intentFor(q){
 }
 function queryWords(q){
   const words=q.split(/[^a-z0-9]+/).filter(w=>/[a-z]/.test(w)&&w.length>2&&!stopWords.has(w));
-  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']]];
+  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']], [/assin/,['assinatura','assinado','assinar']], [/receb/,['recebimento','recebido','receber']]];
   for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
   return [...new Set(words)];
 }
@@ -252,6 +256,7 @@ function answer(question,c){
   if(intent==='timeline')return timelineAnswer(c,clauses);
   if(intent==='review')return alertAnswer(c,clauses)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>';
   const words=queryWords(q.replace(clauseReference,''));
+  const relatedActivity=terms=>refs.length?'':recordedActivity((c.timeline||[]).filter(t=>terms.some(term=>norm(t.title+' '+t.text).includes(term))).slice(0,6),'Movimentações registradas relacionadas');
   const note='<p class="answer-note">Confira o texto completo na fonte. Esta resposta não é um parecer jurídico.</p>';
   const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(c,cl,quotes)).join('');
   const renderFinding=(title,missing,ranked)=>'<p>'+(ranked.length?'<strong>'+title+'</strong>':missing)+'</p>'+renderRanked(ranked);
@@ -281,16 +286,17 @@ function answer(question,c){
     const [title,missing,score]=intents[intent];
     const ranked=rankEvidence(clauses,words,score,!refs.length&&!identityQuestion);
     const historical=intent==='eventDate'&&historicalDateTerm(q);
-    if(!ranked.length&&historical&&c.timeline?.some(t=>norm(t.title+' '+t.text).includes(historical)))return timelineAnswer(c,clauses);
+    const activity=historical?relatedActivity([historical]):'';
     const alerts=intent==='risk'&&!words.length?alertAnswer(c,clauses):'';
-    return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+alerts+note;
+    return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+activity+alerts+note;
   }
   const ranked=clauses.map(cl=>{
     const title=norm(cl.title),text=norm(cl.text);
     return {cl,score:words.reduce((n,w)=>n+(title.includes(w)?3:text.includes(w)?1:0),0)};
   }).filter(r=>r.score||refs.length).sort((a,b)=>b.score-a.score).slice(0,3);
-  if(!ranked.length)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar uma cláusula ou um termo do texto, como “pagamento”, “rescisão” ou “dados”.</p>';
-  return '<p><strong>Trechos relacionados à sua pergunta</strong></p>'+ranked.map(({cl})=>excerpt(c,cl,[cl.text.length>1800?cl.text.slice(0,1800)+'…':cl.text])).join('')+note;
+  const activity=relatedActivity(words);
+  if(!ranked.length&&!activity)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar uma cláusula ou um termo do texto, como “pagamento”, “rescisão” ou “dados”.</p>';
+  return (ranked.length?'<p><strong>Trechos relacionados à sua pergunta</strong></p>'+ranked.map(({cl})=>excerpt(c,cl,[cl.text.length>1800?cl.text.slice(0,1800)+'…':cl.text])).join(''):'')+activity+note;
 }
 function ask(q){q=q.trim();if(!q)return;const c=getContract(ui.contract);ui.chat.push({role:'user',text:q},{role:'assistant',html:answer(q,c)});render();requestAnimationFrame(()=>{const el=document.getElementById('chat-messages');el.scrollTop=el.scrollHeight;document.getElementById('question').focus();});}
 function download(content,name,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
