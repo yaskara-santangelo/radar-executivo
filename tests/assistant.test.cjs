@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,answer,esc,norm}=require('../static/app.js');
+const {seed,answer,esc,norm,saveSnapshot}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -37,4 +37,15 @@ test('when-to-pay question retrieves payment terms rather than timeline',()=>{
   const c=seed().contracts[0],html=answer('Quando devo pagar?',c);
   assert.ok(html.includes(esc(c.clauses.find(cl=>cl.id==='pagamento').text)));
   assert.ok(!html.includes('Linha do tempo disponível'));
+});
+test('a stale tab cannot overwrite a newer stored portfolio',()=>{
+  let stored=null;const storage={getItem:()=>stored,setItem:(_key,value)=>stored=value};
+  const first=saveSnapshot(storage,null,{contracts:['original']});assert.equal(first.ok,true);
+  const newer=saveSnapshot(storage,first.value,{contracts:['original','new-document']});assert.equal(newer.ok,true);
+  const stale=saveSnapshot(storage,first.value,{contracts:['original'],reviewed:true});
+  assert.equal(stale.ok,false);assert.equal(stale.reason,'conflict');assert.equal(stored,newer.value);
+});
+test('quota failures throw without claiming a successful save',()=>{
+  const storage={getItem:()=>null,setItem:()=>{throw new Error('QuotaExceededError');}};
+  assert.throws(()=>saveSnapshot(storage,null,seed()),/QuotaExceededError/);
 });
