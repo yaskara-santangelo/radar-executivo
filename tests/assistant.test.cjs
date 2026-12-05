@@ -144,6 +144,22 @@ test('asking when a specific event happened cites that event, not the general ti
   assert.deepEqual(sources(html),['p0']);
 });
 
+test('a letter receipt date is not evidence of when it was sent',()=>{
+  for(const text of [
+    'A carta foi enviada e recebida em 5 de março de 2026.',
+    'A carta foi enviada. O destinatário confirmou o recebimento em 5 de março de 2026.',
+    'A carta foi enviada; em 5 de março de 2026, o destinatário confirmou o recebimento.',
+  ]){
+    const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text}]};
+    const html=answer('Quando a carta foi enviada?',c);
+    assert.match(html,/Não encontrei uma data explícita/);
+    assert.deepEqual(sources(html),[]);
+    assert.deepEqual(sources(answer('Quando a carta foi recebida?',c)),['p0']);
+  }
+  const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text:'Em 5 de março de 2026, enviamos a carta, recebida na semana seguinte.'}]};
+  assert.deepEqual(sources(answer('Quando a carta foi enviada?',c)),['p0']);
+});
+
 test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
   const c=seed().contracts[5];
   const review=answer('Quais pontos precisam de revisão?',c);

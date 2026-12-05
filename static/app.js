@@ -152,14 +152,15 @@ const sentences=new Intl.Segmenter('pt-BR',{granularity:'sentence'});
 const months='janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
 const datePattern=new RegExp(String.raw`\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})([/.-])(\d{1,2})\5(\d{4})|(\d{1,2})(?:[º°]|o)?\s+de\s+(${months.join('|')})(?:\s+de|\s*,)?\s+(\d{4}))\b`,'g');
 const sections=text=>text.split(/\n\s*\n/).flatMap(paragraph=>[...sentences.segment(paragraph)].map(({segment})=>segment.trim()).filter(Boolean));
-function datesIn(text){
+function dateMentions(text){
   return [...norm(text).matchAll(datePattern)].flatMap(m=>{
     const year=m[1]||m[7]||m[10], month=m[2]||m[6]||months.indexOf(m[9])+1, day=m[3]||m[4]||m[8];
     const iso=[year,String(month).padStart(2,'0'),day.padStart(2,'0')].join('-');
     const parsed=new Date(iso+'T00:00:00Z');
-    return !Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===iso?[iso]:[];
+    return !Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===iso?[{value:iso,start:m.index,end:m.index+m[0].length}]:[];
   });
 }
+const datesIn=text=>dateMentions(text).map(mention=>mention.value);
 function clauseNumber(cl){
   const heading=norm(/^Trecho \d+$/.test(cl.title)?cl.text:cl.title).match(clauseHeading);
   return heading&&(heading[1]||heading[2]);
@@ -212,9 +213,23 @@ function deadlineScore(text){
   if(duration&&/\b(?:apos|a contar|dentro de|em)\b/.test(text))return 6;
   return 0;
 }
+const historicalEvent=/\b(?:assin|receb|importad|revisad|alterad|excluid|envi|notific)/g;
 function historicalDateTerm(q){
   return /\b(?:quando|em que data|em qual data)\b/.test(q)&&!/\b(?:prazo\w*|venc\w*|pagar|pagamento|multa|rescis\w*|reajust\w*|devo|devemos|deve)\b/.test(q)
-    ?q.match(/assin|receb|importad|revisad|alterad|excluid|enviad|notific/)?.[0]:null;
+    ?[...q.matchAll(historicalEvent)][0]?.[0]:null;
+}
+function eventDateScore(text,term){
+  if(!term)return datesIn(text).length?8:0;
+  const attributed=text.split(';').some(phrase=>{
+    const events=[...phrase.matchAll(historicalEvent)];
+    return dateMentions(phrase).some(({start,end})=>{
+      const distance=event=>Math.max(start-event.index-event[0].length,event.index-end,0);
+      const closest=events.reduce((nearest,event)=>Math.min(nearest,distance(event)),Infinity);
+      const candidates=events.filter(event=>distance(event)===closest);
+      return candidates.length&&candidates.every(event=>event[0]===term);
+    });
+  });
+  return attributed?8:0;
 }
 function intentFor(q){
   if(/\b(?:linha do tempo|cronologi\w*|historico|sequencia dos fatos|o que aconteceu)\b/.test(q))return 'timeline';
@@ -278,16 +293,16 @@ function answer(question,c){
     return renderFinding('Partes identificadas','Não encontrei a identificação das partes nos trechos consultados.',identities)+
       renderFinding('Obrigações mencionadas','Não encontrei obrigações explícitas para essa pergunta nos trechos consultados.',obligations)+note;
   }
+  const historical=intent==='eventDate'&&historicalDateTerm(q);
   const intents={
     deadline:['Prazo indicado no documento','Não encontrei um prazo explícito para esse assunto nos trechos consultados.',deadlineScore],
     risk:['Consequências e condições previstas no texto','Não encontrei uma consequência expressa para essa pergunta. Isso não significa que não haja risco.',text=>riskEvidence.test(text)?8:0],
     parties:['Partes e obrigações mencionadas no texto','Não encontrei um trecho que identifique as partes ou atribua essa obrigação.',identityQuestion?identityScore:obligationScore],
-    eventDate:['Data mencionada no documento','Não encontrei uma data explícita para esse assunto nos trechos consultados.',text=>datesIn(text).length?8:0],
+    eventDate:['Data mencionada no documento','Não encontrei uma data explícita para esse assunto nos trechos consultados.',text=>eventDateScore(text,historical)],
   };
   if(intents[intent]){
     const [title,missing,score]=intents[intent];
-    const ranked=rankEvidence(clauses,words,score,!refs.length&&!identityQuestion);
-    const historical=intent==='eventDate'&&historicalDateTerm(q);
+    const ranked=rankEvidence(clauses,historical?[...words,historical]:words,score,!refs.length&&!identityQuestion);
     const activity=historical?relatedActivity([historical]):'';
     const alerts=intent==='risk'&&!words.length?alertAnswer(c,clauses):'';
     return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+activity+alerts+note;
