@@ -24,8 +24,9 @@ ambiente, configure a porta no argumento `--bind`.
 - Abertura do contrato no trecho do alerta, sugestão de revisão e histórico.
 - Revisões concluídas/reabertas, com atualização dos totais e linha do tempo.
 - Assistente documental com seleção de contrato, fontes clicáveis e cronologia.
-- Importação de contratos e cartas: PDF com texto, TXT UTF-8 ou texto colado.
-- Cadastro de cliente durante a importação, valor mensal e vencimento opcionais.
+- Importação de contratos e cartas: PDF com texto, TXT ou texto colado.
+- Escolha ou cadastro de cliente, valor mensal em reais e vencimento opcionais.
+- Após a importação, o documento abre na carteira com um lembrete de conferência.
 - Persistência no navegador, exportação JSON, download TXT e restauração da demo.
 - Interface responsiva, atalhos de teclado, diálogos com foco contido e manifest
   com ícones para instalação pelo navegador (sem service worker/offline).
@@ -41,8 +42,8 @@ O assistente **não usa IA generativa**. Sem provedor ou credencial configurado,
 ele faz busca local por termos e temas, devolve trechos literais com suas fontes
 e recusa perguntas sem correspondência. A cronologia separa movimentações
 registradas de datas explícitas `DD/MM/AAAA` encontradas no texto; não infere
-datas implícitas, causalidade ou fatos externos. Novos documentos não recebem
-alertas jurídicos automaticamente e permanecem como “Não revisado”.
+datas implícitas, causalidade ou fatos externos. O lembrete de importação é
+para conferir os dados cadastrados e não constitui análise jurídica.
 
 ### Dados e privacidade
 
@@ -54,8 +55,10 @@ Limpar os dados do navegador ou restaurar a demo remove os documentos locais.
 PDFs e TXT enviados para extração transitam pelo servidor em memória e não são
 salvos nem registrados nos logs da aplicação. O texto retornado é salvo no
 navegador ao adicionar o documento. Limites: arquivo de até 10 MB, PDF de até
-150 páginas e texto de até 250 mil caracteres. PDFs digitalizados precisam de
-OCR externo; PDFs com senha e arquivos corrompidos recebem mensagens de erro.
+150 páginas e texto de até 250 mil caracteres. TXT aceita UTF-8, UTF-16 com BOM
+e arquivos ocidentais em Windows-1252/ISO-8859-1. PDFs digitalizados precisam
+de OCR externo; importe o TXT gerado ou cole o texto reconhecido. PDFs com
+senha e arquivos corrompidos recebem mensagens de erro.
 
 O deploy Devin App usa a autenticação da plataforma; não é um link anônimo.
 Não há autenticação própria para uma hospedagem pública independente. Antes de

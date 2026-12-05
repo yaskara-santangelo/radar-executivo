@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,answer,esc,norm,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
+const {seed,answer,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -29,6 +29,46 @@ test('uploaded HTML and document text are escaped',()=>{
   const html=answer('pagamento',c);assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;img'));
 });
 test('accented queries normalize consistently',()=>assert.equal(norm('Rescisão e Vigência'),'rescisao e vigencia'));
+
+test('contract import accepts Brazilian amounts without losing cents',()=>{
+  for(const input of ['R$ 12.345,67','12345,67','12345.67']){
+    const amount=parseMonthlyAmount(input);
+    assert.equal(amount,12345.67);
+    assert.match(money(amount),/12\.345,67/);
+  }
+  assert.equal(parseMonthlyAmount('1.234'),1234);
+  assert.equal(parseMonthlyAmount(''),null);
+  assert.equal(parseMonthlyAmount('0'),0);
+  for(const input of ['-10','1,234','1e4','1.00.000','1.000.000.000','R$']){
+    assert.ok(Number.isNaN(parseMonthlyAmount(input)),input);
+  }
+});
+
+test('contract import adds a client, exact amount and one linked review reminder without mutating the prior portfolio',()=>{
+  const original=seed();
+  const text='CONTRATANTE: Cooperativa das Araucárias.\n\nCLÁUSULA PRIMEIRA — Remuneração mensal.';
+  let nextId=0;
+  const uuid=()=>String(++nextId);
+  const input={text,title:'Contrato de manutenção',client:'new',newName:'Cooperativa das Araucárias',amount:12345.67,kind:'Contrato',end:'2027-12-31'};
+  const {contract,data}=prepareImport(original,input,'2026-12-05T00:00:00Z',uuid);
+  const alert=data.alerts.at(-1);
+  assert.deepEqual([original.clients.length,original.contracts.length,original.alerts.length],[5,12,8]);
+  assert.deepEqual([data.clients.length,data.contracts.length,data.alerts.length],[6,13,9]);
+  assert.equal(contract.client,data.clients.at(-1).id);
+  assert.equal(contract.amount,12345.67);
+  assert.equal(contract.end,'2027-12-31');
+  assert.equal(alert.contract,contract.id);
+  assert.equal(alert.clause,contract.clauses[0].id);
+  assert.equal(alert.id,contract.timeline[0].alert);
+  assert.equal(alert.intake,true);
+  assert.equal(alert.resolved,false);
+  assert.match(alert.description,/Nenhuma cláusula foi avaliada automaticamente/);
+  const second=prepareImport(data,{...input,newName:'Cooperativa das Araucarias',kind:'Carta'},'2026-12-06T00:00:00Z',uuid);
+  assert.equal(second.data.clients.length,6);
+  assert.equal(second.contract.client,contract.client);
+  assert.equal(second.contract.timeline[0].title,'Carta importada');
+});
+
 test('restoring demo does not retain imported clients or edited seed objects',()=>{
   const first=seed();first.clients.push({id:'new-client',name:'Novo cliente'});first.clients[0].name='Alterado';
   const restored=seed();assert.equal(restored.clients.length,5);assert.equal(restored.clients[0].name,'Aurora Tecnologia');
