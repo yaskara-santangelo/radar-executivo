@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,answer,esc,norm,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
+const {seed,loadDatabase,selectReview,reviewClause,answer,esc,norm,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -8,6 +8,49 @@ test('every seeded alert has a real contract and exact source clause',()=>{
   assert.equal(db.clients.length,5);
   assert.equal(db.alerts.length,8);
   for(const a of db.alerts){const c=db.contracts.find(c=>c.id===a.contract);assert.ok(c);assert.ok(c.clauses.some(cl=>cl.id===a.clause));}
+});
+test('review sources distinguish changed, removed and missing-document excerpts',()=>{
+  const {contracts,alerts}=seed();
+  const excerpt=id=>{
+    const alert=alerts.find(a=>a.id===id);
+    return contracts.find(c=>c.id===alert.contract).clauses.find(cl=>cl.id===alert.clause);
+  };
+  const changed=excerpt('a4'),removed=excerpt('a8'),annex=excerpt('a6');
+  assert.match(changed.text,/60 dias/);
+  assert.doesNotMatch(changed.text,/30 dias/);
+  assert.match(reviewClause(changed,alerts,true,alerts.find(a=>a.id==='a4')),/Versão anterior:<\/strong> Prazo de pagamento: 30 dias\./);
+  assert.match(removed.title,/Garantia de execução \(versão anterior\)/);
+  assert.match(removed.text,/5%/);
+  assert.match(reviewClause(removed,alerts,true,alerts.find(a=>a.id==='a8')),/Excluída em/);
+  assert.match(contracts.find(c=>c.id==='ct4').clauses.find(cl=>cl.id==='foro').text,/foro da comarca/);
+  assert.equal(annex.id,'objeto');
+  assert.match(annex.text,/Anexo Operacional/);
+  assert.match(excerpt('a3').text,/dados de saúde/);
+  assert.match(excerpt('a5').text,/operadora/);
+  assert.match(excerpt('a7').text,/após seu encerramento/);
+});
+test('old browser data adopts corrected excerpts without losing imports or review state',()=>{
+  const saved=seed(),contract=saved.contracts.find(c=>c.id==='ct4');
+  saved.version=1;
+  contract.clauses=contract.clauses.filter(cl=>cl.id!=='garantia');
+  contract.clauses.find(cl=>cl.id==='foro').text='[Trecho excluído] Garantia';
+  const removed=saved.alerts.find(a=>a.id==='a8'),annex=saved.alerts.find(a=>a.id==='a6');
+  Object.assign(removed,{clause:'foro',resolved:true,resolvedAt:'2026-12-05'});
+  annex.clause='foro';
+  const imported={id:'custom',client:'new',clauses:[{id:'p0',text:'Documento importado'}]};
+  saved.contracts.push(imported);
+  saved.clients.push({id:'new',name:'Cliente local'});
+  assert.equal(loadDatabase(saved).version,2);
+  assert.deepEqual([removed.clause,removed.resolved,removed.resolvedAt],['garantia',true,'2026-12-05']);
+  assert.equal(annex.clause,'objeto');
+  assert.deepEqual(loadDatabase(saved).contracts.at(-1),imported);
+  assert.deepEqual(saved.clients.at(-1),{id:'new',name:'Cliente local'});
+  assert.equal(contract.clauses.filter(cl=>cl.id==='garantia').length,1);
+});
+test('explicitly selected review stays selected when a clause has multiple alerts',()=>{
+  const open={id:'open',clause:'dados',resolved:false},resolved={id:'resolved',clause:'dados',resolved:true};
+  assert.equal(selectReview([open,resolved],'dados','resolved'),resolved);
+  assert.equal(selectReview([open,resolved],'dados'),open);
 });
 test('payment questions quote source text and link to the source clause',()=>{
   const c=seed().contracts[0];const html=answer('Qual é o valor e a condição de pagamento?',c);
