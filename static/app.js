@@ -240,9 +240,11 @@ function eventDateScore(text,term){
     const events=[...phrase.matchAll(historicalEvent)];
     return dateMentions(phrase).some(({start,end})=>{
       const nearby=events.map(event=>{
-        const gap=event.index<start?phrase.slice(event.index+event[0].length,start):phrase.slice(end,event.index);
+        const before=event.index<start;
+        const gap=before?phrase.slice(event.index+event[0].length,start):phrase.slice(end,event.index);
         const context=gap.replace(/,\s*(?:conforme|como|segundo)\b[^,]*,/g,'');
-        return {term:event[1],boundaries:(context.match(/[,()]/g)||[]).length,distance:context.trim().length};
+        const newEvent=before&&/\b(?:e|mas|entao)\s*,?\s*(?:em|no dia)\s*$/.test(context);
+        return {term:event[1],boundaries:(context.match(/[,()]/g)||[]).length+Number(newEvent),distance:context.trim().length};
       }).sort((a,b)=>a.boundaries-b.boundaries||a.distance-b.distance);
       const best=nearby[0];
       return best?.term===term&&!nearby.some(event=>event.term!==term&&event.boundaries===best.boundaries&&event.distance===best.distance);
