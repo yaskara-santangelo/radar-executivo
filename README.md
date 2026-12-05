@@ -18,14 +18,18 @@ ambiente, configure a porta no argumento `--bind`.
 
 ## Funcionalidades
 
-- Totais navegáveis de contratos, clientes, alertas e valor mensal informado.
+- Totais navegáveis de contratos, clientes, alertas e valor anualizado da carteira.
 - Contratos agrupados por cliente, com detalhes expansíveis, vigência e preços.
+- Base de revisão BLIS II com posições do playbook, exceções aprovadas, normas
+  e pontos verificados ligados aos trechos contratuais.
 - Alertas por legislação, exceção contratual e outros, com filtros e busca.
-- Abertura do contrato no trecho do alerta, sugestão de revisão e histórico.
+- Abertura no trecho do alerta com destinatário, próximo passo, histórico e
+  trilha entre norma, playbook, exceção e contrato.
 - Revisões concluídas/reabertas, com atualização dos totais e linha do tempo.
 - Assistente documental com seleção de contrato, fontes clicáveis e cronologia.
 - Importação de contratos e cartas: PDF com texto, TXT ou texto colado.
-- Escolha ou cadastro de cliente, valor mensal em reais e vencimento opcionais.
+- Escolha ou cadastro de cliente, valor em reais com periodicidade mensal ou
+  anual, fornecedor, categoria e prazos opcionais.
 - Após a importação, o documento abre na carteira com um lembrete de conferência.
 - Persistência no navegador, exportação JSON, download TXT e restauração da demo.
 - Interface responsiva, atalhos de teclado, diálogos com foco contido e manifest
@@ -35,8 +39,12 @@ ambiente, configure a porta no argumento `--bind`.
 
 O design original não foi fornecido: foi criado um layout executivo próprio,
 estilo workbench com superfícies claras e destaque azul. Não há taxa de
-conformidade. Os 12 contratos, 5 clientes, valores, trechos e 8 alertas iniciais
-são **dados fictícios**, não minutas nem recomendações jurídicas reais.
+conformidade: a demo mostra contagens de pontos verificados, conformes e com
+alerta aberto. A carteira inicial tem seis contratos fictícios da Alfa Alimentos,
+no total de R$ 9,6 milhões anuais, e 36 pontos verificados. Os alertas da demo
+são calculados a partir dos vínculos cadastrados e de regras de data, alcance e
+confiança; não são recomendações jurídicas. Os percentuais de confiança e de
+aprovação são simulados, e não há monitoramento automático de fontes legais.
 
 O assistente **não usa IA generativa**. Sem provedor ou credencial configurado,
 ele prioriza cláusulas indicadas e busca trechos sobre prazos, mudanças,
@@ -44,7 +52,7 @@ consequências, partes e obrigações. As respostas citam o texto e indicam quan
 não há outra versão para comparar. A cronologia separa movimentações no Radar
 das datas explícitas no documento (como `DD/MM/AAAA`, `AAAA-MM-DD` ou
 “5 de março de 2026”), sem inferir datas, causalidade ou fatos externos.
-Novos documentos não recebem alertas jurídicos automaticamente e permanecem
+Novos documentos não recebem alertas jurídicos automaticamente e começam
 como “Não revisado”.
 O lembrete de importação serve apenas para conferir os dados cadastrados.
 
@@ -53,6 +61,7 @@ O lembrete de importação serve apenas para conferir os dados cadastrados.
 Os dados da carteira ficam no `localStorage` do navegador atual, sem conta,
 banco de dados, sincronização ou backup em nuvem. A conversa não é persistida.
 Exportar gera uma cópia JSON; não há importação desse backup nesta versão.
+Carteiras anteriores são preservadas ao receber os dados da demo BLIS II.
 Limpar os dados do navegador ou restaurar a demo remove os documentos locais.
 
 PDFs e TXT enviados para extração transitam pelo servidor em memória e não são
