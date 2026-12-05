@@ -1,0 +1,31 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {seed,answer,esc,norm}=require('../static/app.js');
+
+test('every seeded alert has a real contract and exact source clause',()=>{
+  const db=seed();
+  assert.equal(db.contracts.length,12);
+  assert.equal(db.clients.length,5);
+  assert.equal(db.alerts.length,8);
+  for(const a of db.alerts){const c=db.contracts.find(c=>c.id===a.contract);assert.ok(c);assert.ok(c.clauses.some(cl=>cl.id===a.clause));}
+});
+test('payment questions quote source text and link to the source clause',()=>{
+  const c=seed().contracts[0];const html=answer('Qual é o valor e a condição de pagamento?',c);
+  assert.ok(html.includes(esc(c.clauses.find(cl=>cl.id==='pagamento').text)));
+  assert.match(html,/data-clause="pagamento"/);
+});
+test('unknown answers are not invented',()=>{
+  assert.match(answer('Qual o endereço residencial do fiador?',seed().contracts[0]),/Não encontrei um trecho/);
+});
+test('timeline separates recorded events and document dates in order',()=>{
+  const c={id:'imported',code:'CA-IMP-001',imported:true,timeline:[{date:'2026-12-05',title:'Carta importada',text:'Recebida hoje'}],clauses:[{id:'p0',title:'Trecho 1',text:'Em 15/04/2026 foi enviada uma carta. Em 02/02/2026 houve notificação. A data inválida é 31/02/2026.'}]};
+  const html=answer('Mostre a linha do tempo do problema',c);
+  assert.match(html,/Carta importada/);assert.match(html,/Datas encontradas no documento/);
+  assert.ok(html.indexOf('02 de fev')<html.indexOf('15 de abr'));
+  assert.equal((html.match(/data-clause="p0"/g)||[]).length,2);
+});
+test('uploaded HTML and document text are escaped',()=>{
+  const c={id:'x',code:'X',imported:true,clauses:[{id:'p0',title:'Pagamento',text:'O pagamento é <img src=x onerror=alert(1)> no dia 10.'}]};
+  const html=answer('pagamento',c);assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;img'));
+});
+test('accented queries normalize consistently',()=>assert.equal(norm('Rescisão e Vigência'),'rescisao e vigencia'));
