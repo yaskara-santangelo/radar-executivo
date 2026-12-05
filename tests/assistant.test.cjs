@@ -168,3 +168,23 @@ test('import reminder shows the saved client, exact monthly value and end date',
   assert.match(optional,/Valor mensal:<\/b> Não informado/);
   assert.match(optional,/Fim da vigência:<\/b> Não informada/);
 });
+
+test('a pending import reminder supplements review answers without replacing document search',()=>{
+  const data=seed();
+  const reviewText='Os pontos de revisão são o seguro e a garantia.';
+  const paymentText='Os lembretes de pagamento são enviados por e-mail cinco dias antes do vencimento.';
+  let nextId=0;
+  const imported=prepareImport(data,{text:reviewText+'\n\n'+paymentText,title:'Contrato de serviços',client:data.clients[0].id,kind:'Contrato'},'2026-12-05T00:00:00Z',()=>String(++nextId));
+  const alert=imported.data.alerts.at(-1);
+  const reviewQuestion='Quais pontos precisam de revisão?';
+  const review=answer(reviewQuestion,imported.contract,[alert]);
+  assert.ok(review.includes(esc(reviewText)));
+  assert.ok(review.indexOf(esc(reviewText))<review.indexOf(alert.title));
+  assert.ok(review.includes('data-id="'+alert.id+'"'));
+  const payment=answer('Como são enviados os lembretes de pagamento?',imported.contract,[alert]);
+  assert.ok(payment.includes(esc(paymentText)));
+  assert.ok(!payment.includes(alert.title));
+  const resolved=answer(reviewQuestion,imported.contract,[{...alert,resolved:true}]);
+  assert.ok(resolved.includes(esc(reviewText)));
+  assert.ok(!resolved.includes(alert.title));
+});
