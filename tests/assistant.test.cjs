@@ -1,0 +1,89 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {seed,answer,esc,norm,saveSnapshot}=require('../static/app.js');
+
+test('every seeded alert has a real contract and exact source clause',()=>{
+  const db=seed();
+  assert.equal(db.contracts.length,12);
+  assert.equal(db.clients.length,5);
+  assert.equal(db.alerts.length,8);
+  for(const a of db.alerts){const c=db.contracts.find(c=>c.id===a.contract);assert.ok(c);assert.ok(c.clauses.some(cl=>cl.id===a.clause));}
+});
+test('payment questions quote source text and link to the source clause',()=>{
+  const c=seed().contracts[0];const html=answer('Qual é o valor e a condição de pagamento?',c);
+  assert.ok(html.includes(esc(c.clauses.find(cl=>cl.id==='pagamento').text)));
+  assert.match(html,/data-clause="pagamento"/);
+});
+test('unknown answers are not invented',()=>{
+  assert.match(answer('Qual o endereço residencial do fiador?',seed().contracts[0]),/Não encontrei um trecho/);
+});
+test('timeline separates recorded events and document dates in order',()=>{
+  const c={id:'imported',code:'CA-IMP-001',imported:true,timeline:[{date:'2026-12-05',title:'Carta importada',text:'Recebida hoje'}],clauses:[{id:'p0',title:'Trecho 1',text:'Em 15/04/2026 foi enviada uma carta. Em 02/02/2026 houve notificação. A data inválida é 31/02/2026.'}]};
+  const html=answer('Mostre a linha do tempo do problema',c);
+  assert.match(html,/Carta importada/);assert.match(html,/Datas encontradas no documento/);
+  assert.ok(html.indexOf('02 de fev')<html.indexOf('15 de abr'));
+  assert.equal((html.match(/data-clause="p0"/g)||[]).length,2);
+});
+test('uploaded HTML and document text are escaped',()=>{
+  const c={id:'x',code:'X',imported:true,clauses:[{id:'p0',title:'Pagamento',text:'O pagamento é <img src=x onerror=alert(1)> no dia 10.'}]};
+  const html=answer('pagamento',c);assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;img'));
+});
+test('accented queries normalize consistently',()=>assert.equal(norm('Rescisão e Vigência'),'rescisao e vigencia'));
+test('restoring demo does not retain imported clients or edited seed objects',()=>{
+  const first=seed();first.clients.push({id:'new-client',name:'Novo cliente'});first.clients[0].name='Alterado';
+  const restored=seed();assert.equal(restored.clients.length,5);assert.equal(restored.clients[0].name,'Aurora Tecnologia');
+});
+test('when-to-pay question retrieves payment terms rather than timeline',()=>{
+  const c=seed().contracts[0],html=answer('Quando devo pagar?',c);
+  assert.ok(html.includes(esc(c.clauses.find(cl=>cl.id==='pagamento').text)));
+  assert.ok(!html.includes('Linha do tempo disponível'));
+});
+test('signature and receipt date questions include recorded events',()=>{
+  const c=seed().contracts[0];
+  for(const [question,title,day] of [['Quando o contrato foi assinado?','Assinatura do contrato','15 de jan'],['Quando o documento foi recebido?','Documento recebido para revisão','24 de nov']]){
+    const html=answer(question,c);assert.match(html,/Movimentações registradas relacionadas/);
+    assert.ok(html.includes(title));assert.ok(html.includes(day));
+  }
+});
+test('signature questions retain source clauses and dates written in words',()=>{
+  const c={id:'x',code:'X',imported:true,timeline:[{date:'2026-12-05',title:'Documento importado',text:'Adicionado à carteira.'}],clauses:[
+    {id:'aditivo',title:'Aditivo',text:'Um aditivo assinado é necessário para alterar o escopo.'},
+    {id:'assinatura',title:'Assinatura',text:'O contrato foi assinado em 15 de janeiro de 2026.'}
+  ]};
+  assert.match(answer('Quando um aditivo assinado é necessário?',c),/data-clause="aditivo"/);
+  const html=answer('Quando o contrato foi assinado?',c);
+  assert.match(html,/15 de janeiro de 2026/);assert.match(html,/data-clause="assinatura"/);
+  assert.ok(!html.includes('Linha do tempo disponível'));
+});
+test('alert terms do not hide dates from recorded events',()=>{
+  const db=seed();
+  const receipt=answer('Quando o documento foi recebido para revisão?',db.contracts[0]);
+  assert.match(receipt,/Documento recebido para revisão/);assert.match(receipt,/24 de nov/);
+  const exclusion=answer('Quando a cláusula foi excluída?',db.contracts[3]);
+  assert.match(exclusion,/Cláusula excluída/);assert.match(exclusion,/01 de dez/);
+});
+test('event searches match import and receipt gender variations in existing portfolios',()=>{
+  for(const title of ['Carta importado','Carta importada','Contrato importado']){
+    const c={id:'x',code:'X',imported:true,clauses:[{id:'p0',title:'Trecho 1',text:'Conteúdo sem datas nem referência ao evento.'}],timeline:[{date:'2026-12-05',title,text:'Adicionado à carteira.'}]};
+    const html=answer('Quando a carta foi importada?',c);
+    assert.ok(html.includes(title));assert.match(html,/05 de dez/);
+  }
+  assert.match(answer('Quando a carta foi recebida?',seed().contracts[0]),/24 de nov/);
+});
+test('answers preserve the matching text at the end of imported chunks',()=>{
+  const c={id:'x',code:'X',imported:true,timeline:[],clauses:[{id:'p0',title:'Trecho 1',text:'Contexto do documento. '.repeat(100)+'Assinado em 15 de janeiro de 2026.'}]};
+  const html=answer('Quando o contrato foi assinado?',c);
+  assert.ok(c.clauses[0].text.length>1800);assert.match(html,/15 de janeiro de 2026/);
+  assert.match(html,/data-clause="p0"/);
+});
+test('a stale tab cannot overwrite a newer stored portfolio',()=>{
+  let stored=null;const storage={getItem:()=>stored,setItem:(_key,value)=>stored=value};
+  const first=saveSnapshot(storage,null,{contracts:['original']});assert.equal(first.ok,true);
+  const newer=saveSnapshot(storage,first.value,{contracts:['original','new-document']});assert.equal(newer.ok,true);
+  const stale=saveSnapshot(storage,first.value,{contracts:['original'],reviewed:true});
+  assert.equal(stale.ok,false);assert.equal(stale.reason,'conflict');assert.equal(stored,newer.value);
+});
+test('quota failures throw without claiming a successful save',()=>{
+  const storage={getItem:()=>null,setItem:()=>{throw new Error('QuotaExceededError');}};
+  assert.throws(()=>saveSnapshot(storage,null,seed()),/QuotaExceededError/);
+});
