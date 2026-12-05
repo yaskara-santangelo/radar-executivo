@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {runInNewContext}=require('node:vm');
-const {seed,blisSeed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails,pointCounts,exceptionState,exceptionScope,outdatedNorms,normImpact,generateAlerts}=require('../static/app.js');
+const {seed,blisSeed,loadDatabase,selectReview,reviewClause,answer,contractText,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails,pointCounts,exceptionState,exceptionScope,outdatedNorms,normImpact,generateAlerts,toggleAlertReview}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -691,8 +691,8 @@ test('exceptions use calendar-day boundaries and compare like-for-like contract 
 });
 test('BLIS II reload preserves reviewed alert history and imports annual metadata',()=>{
   const db=blisSeed(demoDay),resolved=db.alerts.find(a=>a.confirmReading);
-  Object.assign(resolved,{resolved:true,resolvedAt:demoDay});
-  db.points.find(p=>p.id===resolved.point).acceptance='advogado';
+  toggleAlertReview(db,resolved,demoDay);
+  assert.equal(db.points.find(p=>p.id===resolved.point).acceptance,'advogado');
   const restored=loadDatabase(JSON.parse(JSON.stringify(db)),'2026-12-08');
   assert.deepEqual(restored.alerts.find(a=>a.id===resolved.id),JSON.parse(JSON.stringify(resolved)));
   assert.equal(pointCounts(restored).flagged,9);
@@ -703,4 +703,16 @@ test('BLIS II reload preserves reviewed alert history and imports annual metadat
   assert.equal(contract.supplierCategory,'insumos');
   assert.equal(contract.reviewDeadline,demoDay);
   assert.match(importReminderDetails(contract,'Alfa Alimentos'),/Valor anual/);
+});
+
+test('a lawyer can reopen a confirmed low-confidence reading after reload',()=>{
+  const db=blisSeed(demoDay),alert=db.alerts.find(a=>a.confirmReading),nextDay='2026-12-08';
+  toggleAlertReview(db,alert,demoDay);
+  const saved=loadDatabase(JSON.parse(JSON.stringify(db)),nextDay);
+  toggleAlertReview(saved,saved.alerts.find(a=>a.id===alert.id),nextDay);
+  const reopened=loadDatabase(JSON.parse(JSON.stringify(saved)),nextDay);
+  assert.equal(reopened.points.find(p=>p.id===alert.point).acceptance,'pendente');
+  assert.equal(reopened.alerts.find(a=>a.id===alert.id).resolved,false);
+  assert.equal(pointCounts(reopened).flagged,10);
+  assert.equal(reopened.contracts.find(c=>c.id===alert.contract).timeline.at(-1).title,'Revisão reaberta');
 });

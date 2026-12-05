@@ -154,6 +154,14 @@ function syncAlerts(data,today){
   }));
   return data;
 }
+function toggleAlertReview(data,alert,now){
+  alert.resolved=!alert.resolved;
+  alert.resolvedAt=now;
+  if(alert.confirmReading)data.points.find(p=>p.id===alert.point).acceptance=alert.resolved?'advogado':'pendente';
+  const contract=data.contracts.find(c=>c.id===alert.contract);
+  contract.updated=now;
+  contract.timeline.push({date:now,title:alert.resolved?'Revisão concluída':'Revisão reaberta',text:alert.title,alert:alert.id});
+}
 function pointCounts(data,contract){
   const points=contract?data.points.filter(p=>p.contract===contract):data.points;
   const flagged=new Set(data.alerts.filter(a=>a.point&&!a.resolved).map(a=>a.point));
@@ -452,7 +460,7 @@ function renderOverlay(){
   if(ui.drawer==='document'){
     const c=getContract(ui.drawerContract),client=getClient(c.client),related=db.alerts.filter(a=>a.contract===c.id),selected=ui.drawerAlert?selectReview(related,ui.clause,ui.drawerAlert):null;
     html=`<div class="drawer-header"><div><p class="eyebrow">${esc(c.code)} · ${esc(client.name)}</p><h2 id="dialog-title">${esc(c.title)}</h2>
-      ${ui.drawerAlert?`<div class="review-destinations">${button('Cliente: '+esc(client.name)+icon('arrow'),'client','text-btn',`data-id="${esc(client.id)}"`)}${button('Ver ficha do contrato '+icon('arrow'),'alert-contract','text-btn',`data-id="${esc(c.id)}"`)}</div>`:''}</div>${button(icon('close'),'close','icon-btn','aria-label="Fechar documento"')}</div><div class="document-toolbar">${badge(c.imported?'Documento importado':'Documento demonstrativo','slate')}<div>${button(icon('download')+' Baixar texto','download','text-btn')}${button(icon('spark')+' Perguntar','drawer-ask','btn primary')}</div></div><div class="document-body"><div class="document-pages"><div class="document-page"><p class="document-kicker">${c.imported?'DOCUMENTO IMPORTADO':'MINUTA DEMONSTRATIVA · NÃO É UM DOCUMENTO JURÍDICO REAL'}</p><h3>${esc(c.title)}</h3><p class="document-client">${esc(client.name)}${c.supplier?` · ${esc(c.supplier)} (${esc(c.supplierCategory)})`: ''}</p>${c.clauses.map(cl=>reviewClause(cl,related,ui.clause===cl.id,selected,db.points.find(p=>p.contract===c.id&&p.clause===cl.id))).join('')}</div></div><aside class="review-sidebar">${selected?`<div class="review-box" id="review-details" tabindex="-1">${button('Voltar ao trecho','review-clause','text-btn document-jump')}<p class="eyebrow">PONTO DE ATENÇÃO</p>${severity(selected)}<h3>${esc(selected.title)}</h3>${badge(selected.category,selected.category==='Legislação'?'blue':'purple')}<p>${esc(selected.description)}</p><div class="suggestion-box"><strong>${esc(selected.change)}</strong><p>${esc(selected.suggestion)}</p>${selected.intake?importReminderDetails(c,client.name):''}</div>${selected.generated?alertContext(selected,c):''}<small class="muted">${selected.intake?'Lembrete de importação. Não é uma análise jurídica.':'Exemplo de revisão. Validação jurídica necessária.'}</small>${selected.confirmReading&&selected.resolved?'':selected.confirmReading?button('Confirmar leitura como advogado','confirm-reading','btn full primary',`data-id="${esc(selected.id)}"`):button(icon(selected.resolved?'clock':'check')+(selected.resolved?' Reabrir revisão':' Marcar como revisado'),'resolve',`btn full ${selected.resolved?'':'primary'}`,`data-id="${esc(selected.id)}"`)}<span class="review-state">${selected.resolved?'Revisado em '+date(selected.resolvedAt):'Identificado em '+date(selected.date)}</span></div>`:`<div class="review-box"><h3>${c.imported?'Documento disponível para consulta':'Visão do documento'}</h3><p>${c.imported?'A importação não realiza análise jurídica. Para conferir os dados, abra o lembrete no trecho correspondente.':'Selecione um alerta no documento para ver o contexto e a sugestão de revisão.'}</p></div>`}<div class="timeline"><h3>${icon('clock')} Linha do tempo</h3>${[...c.timeline].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="timeline-event"><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert&&related.some(a=>a.id===t.alert)?button('Ver trecho '+icon('arrow'),'focus-alert','text-btn',`data-id="${esc(t.alert)}"`):''}</div>`).join('')}</div></aside></div>`;
+      ${ui.drawerAlert?`<div class="review-destinations">${button('Cliente: '+esc(client.name)+icon('arrow'),'client','text-btn',`data-id="${esc(client.id)}"`)}${button('Ver ficha do contrato '+icon('arrow'),'alert-contract','text-btn',`data-id="${esc(c.id)}"`)}</div>`:''}</div>${button(icon('close'),'close','icon-btn','aria-label="Fechar documento"')}</div><div class="document-toolbar">${badge(c.imported?'Documento importado':'Documento demonstrativo','slate')}<div>${button(icon('download')+' Baixar texto','download','text-btn')}${button(icon('spark')+' Perguntar','drawer-ask','btn primary')}</div></div><div class="document-body"><div class="document-pages"><div class="document-page"><p class="document-kicker">${c.imported?'DOCUMENTO IMPORTADO':'MINUTA DEMONSTRATIVA · NÃO É UM DOCUMENTO JURÍDICO REAL'}</p><h3>${esc(c.title)}</h3><p class="document-client">${esc(client.name)}${c.supplier?` · ${esc(c.supplier)} (${esc(c.supplierCategory)})`: ''}</p>${c.clauses.map(cl=>reviewClause(cl,related,ui.clause===cl.id,selected,db.points.find(p=>p.contract===c.id&&p.clause===cl.id))).join('')}</div></div><aside class="review-sidebar">${selected?`<div class="review-box" id="review-details" tabindex="-1">${button('Voltar ao trecho','review-clause','text-btn document-jump')}<p class="eyebrow">PONTO DE ATENÇÃO</p>${severity(selected)}<h3>${esc(selected.title)}</h3>${badge(selected.category,selected.category==='Legislação'?'blue':'purple')}<p>${esc(selected.description)}</p><div class="suggestion-box"><strong>${esc(selected.change)}</strong><p>${esc(selected.suggestion)}</p>${selected.intake?importReminderDetails(c,client.name):''}</div>${selected.generated?alertContext(selected,c):''}<small class="muted">${selected.intake?'Lembrete de importação. Não é uma análise jurídica.':'Exemplo de revisão. Validação jurídica necessária.'}</small>${button(icon(selected.resolved?'clock':'check')+(selected.resolved?' Reabrir revisão':selected.confirmReading?' Confirmar leitura como advogado':' Marcar como revisado'),'resolve',`btn full ${selected.resolved?'':'primary'}`,`data-id="${esc(selected.id)}"`)}<span class="review-state">${selected.resolved?'Revisado em '+date(selected.resolvedAt):'Identificado em '+date(selected.date)}</span></div>`:`<div class="review-box"><h3>${c.imported?'Documento disponível para consulta':'Visão do documento'}</h3><p>${c.imported?'A importação não realiza análise jurídica. Para conferir os dados, abra o lembrete no trecho correspondente.':'Selecione um alerta no documento para ver o contexto e a sugestão de revisão.'}</p></div>`}<div class="timeline"><h3>${icon('clock')} Linha do tempo</h3>${[...c.timeline].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="timeline-event"><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert&&related.some(a=>a.id===t.alert)?button('Ver trecho '+icon('arrow'),'focus-alert','text-btn',`data-id="${esc(t.alert)}"`):''}</div>`).join('')}</div></aside></div>`;
   }else if(ui.drawer==='import'){
     html=importForm();
   }else{
@@ -843,14 +851,9 @@ document.addEventListener('click',event=>{
     const a=db.alerts.find(a=>a.id===id),c=getContract(a.contract),e=db.exceptions.find(e=>e.id===a.exception),p=db.points.find(p=>p.id===a.point);
     download(`Para: ${e.approver}\nAssunto: Aprovação de exceção · ${c.code}\n\n${c.supplier} (${c.supplierCategory}) propõe ${p.readValue} para ${p.topic.toLowerCase()}.\n${a.description}\n\nVocê aprova esse desvio? Em caso positivo, confirme o alcance e a validade da nova exceção.`,c.code+'-pedido-de-aprovacao.txt');
   }
-  else if(action==='resolve'||action==='confirm-reading'){
+  else if(action==='resolve'){
     const a=db.alerts.find(a=>a.id===id);
-    if(action==='confirm-reading')db.points.find(p=>p.id===a.point).acceptance='advogado';
-    a.resolved=!a.resolved;
-    a.resolvedAt=new Date().toISOString();
-    const c=getContract(a.contract);
-    c.updated=a.resolvedAt;
-    c.timeline.push({date:a.resolvedAt,title:a.resolved?'Revisão concluída':'Revisão reaberta',text:a.title,alert:a.id});
+    toggleAlertReview(db,a,new Date().toISOString());
     if(!persist()){render();return;}
     if(!db.alerts.some(alert=>alert.id===a.id))ui.drawerAlert=null;
     render();toast(a.resolved?'Alerta marcado como revisado.':'Alerta reaberto.');
@@ -930,4 +933,4 @@ document.addEventListener('keydown',event=>{
 });
 render();
 }
-if(typeof module!=='undefined')module.exports={seed,blisSeed,loadDatabase,selectReview,reviewClause,answer,contractText,norm,esc,date,parseMonthlyAmount:parseAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails,pointCounts,exceptionState,exceptionScope,outdatedNorms,normImpact,generateAlerts};
+if(typeof module!=='undefined')module.exports={seed,blisSeed,loadDatabase,selectReview,reviewClause,answer,contractText,norm,esc,date,parseMonthlyAmount:parseAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails,pointCounts,exceptionState,exceptionScope,outdatedNorms,normImpact,generateAlerts,toggleAlertReview};
