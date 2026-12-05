@@ -249,6 +249,17 @@ test('a new event after an aside can name its subject before the signing verb',(
   assert.deepEqual(sources(signature),['p0']);
 });
 
+test('an aside or emphasis does not attach a coordinated signing date to the earlier receipt',()=>{
+  for(const text of [
+    'O contrato foi recebido e em 2 de março de 2026, de acordo com o combinado, o diretor assinou o instrumento.',
+    'O contrato foi recebido e foi só em 2 de março de 2026, conforme combinado, que o diretor assinou o instrumento.',
+  ]){
+    const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text}]};
+    assert.deepEqual(sources(answer('Quando foi recebido o contrato?',c)),[]);
+    assert.deepEqual(sources(answer('Quando foi assinado o contrato?',c)),['p0']);
+  }
+});
+
 test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
   const c=seed().contracts[5];
   const review=answer('Quais pontos precisam de revisão?',c);
