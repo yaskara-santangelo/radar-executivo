@@ -255,7 +255,7 @@ function intentFor(q){
 }
 function queryWords(q){
   const words=q.split(/[^a-z0-9]+/).filter(w=>/[a-z]/.test(w)&&w.length>2&&!stopWords.has(w));
-  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']], [/assin/,['assinatura','assinado','assinar']], [/receb/,['recebimento','recebido','receber']]];
+  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']], [/assin/,['assin']], [/receb/,['receb']], [/import/,['import']], [/revis/,['revis']], [/exclu/,['exclu']], [/alter/,['alter']], [/envi/,['envi']], [/notific/,['notific']]];
   for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
   return [...new Set(words)];
 }
@@ -281,9 +281,9 @@ function answer(question,c){
   const clauses=refs.length?allClauses.filter(cl=>refs.includes(clauseNumber(cl))):allClauses;
   if(refs.length&&!clauses.length)return '<p>Não encontrei a cláusula '+esc(refs.join(', '))+' no documento selecionado. Confira a numeração ou indique o assunto da cláusula.</p>';
   if(intent==='timeline')return timelineAnswer(c,clauses);
-  if(intent==='review')return alertAnswer(c,clauses)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>';
   const words=queryWords(q.replace(clauseReference,''));
   const relatedActivity=terms=>refs.length?'':recordedActivity((c.timeline||[]).filter(t=>terms.some(term=>norm(t.title+' '+t.text).includes(term))).slice(0,6),'Movimentações registradas relacionadas');
+  if(intent==='review')return (alertAnswer(c,clauses)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>')+relatedActivity(words);
   const note='<p class="answer-note">Confira o texto completo na fonte. Esta resposta não é um parecer jurídico.</p>';
   const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(c,cl,quotes)).join('');
   const renderFinding=(title,missing,ranked)=>'<p>'+(ranked.length?'<strong>'+title+'</strong>':missing)+'</p>'+renderRanked(ranked);
@@ -313,7 +313,7 @@ function answer(question,c){
   if(intents[intent]){
     const [title,missing,score]=intents[intent];
     const ranked=rankEvidence(clauses,historical?[...words,historical]:words,score,!refs.length&&!identityQuestion);
-    const activity=historical?relatedActivity([historical]):'';
+    const activity=historical?relatedActivity([historical]):intent==='risk'?relatedActivity(words):'';
     const alerts=intent==='risk'&&!words.length?alertAnswer(c,clauses):'';
     return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+activity+alerts+note;
   }
@@ -323,7 +323,7 @@ function answer(question,c){
   }).filter(r=>r.score||refs.length).sort((a,b)=>b.score-a.score).slice(0,3);
   const activity=relatedActivity(words);
   if(!ranked.length&&!activity)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar uma cláusula ou um termo do texto, como “pagamento”, “rescisão” ou “dados”.</p>';
-  return (ranked.length?'<p><strong>Trechos relacionados à sua pergunta</strong></p>'+ranked.map(({cl})=>excerpt(c,cl,[cl.text.length>1800?cl.text.slice(0,1800)+'…':cl.text])).join(''):'')+activity+note;
+  return (ranked.length?'<p><strong>Trechos relacionados à sua pergunta</strong></p>'+ranked.map(({cl})=>excerpt(c,cl,[cl.text])).join(''):'')+activity+note;
 }
 function ask(q){q=q.trim();if(!q)return;const c=getContract(ui.contract);ui.chat.push({role:'user',text:q},{role:'assistant',html:answer(q,c)});render();requestAnimationFrame(()=>{const el=document.getElementById('chat-messages');el.scrollTop=el.scrollHeight;document.getElementById('question').focus();});}
 function download(content,name,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -387,7 +387,7 @@ document.addEventListener('submit',event=>{
     const paragraphs=text.split(/\n\s*\n|(?=^\s*(?:CL[ÁA]USULA\b|\d+[.\-]\s))/im).map(p=>p.trim()).filter(Boolean);
     const chunks=[];for(const p of paragraphs){for(let i=0;i<p.length;i+=2500)chunks.push(p.slice(i,i+2500));}
     const now=new Date().toISOString(),id='ct-'+crypto.randomUUID(),kind=document.getElementById('document-kind').value;
-    db.contracts.push({id,code:(kind==='Carta'?'CA':'CT')+'-IMP-'+String(db.contracts.filter(c=>c.imported).length+1).padStart(3,'0'),client,title,amount:amount===''?null:Number(amount),start:null,end:document.getElementById('document-end').value||null,updated:now,reviewed:false,imported:true,clauses:chunks.map((p,i)=>({id:'p'+i,title:'Trecho '+(i+1),text:p})),timeline:[{date:now,title:timelineTitle(kind+' importado'),text:'Texto disponibilizado para consulta neste navegador. Não revisado automaticamente.'}]});
+    db.contracts.push({id,code:(kind==='Carta'?'CA':'CT')+'-IMP-'+String(db.contracts.filter(c=>c.imported).length+1).padStart(3,'0'),client,title,amount:amount===''?null:Number(amount),start:null,end:document.getElementById('document-end').value||null,updated:now,reviewed:false,imported:true,clauses:chunks.map((p,i)=>({id:'p'+i,title:'Trecho '+(i+1),text:p})),timeline:[{date:now,title:kind==='Carta'?'Carta importada':'Contrato importado',text:'Texto disponibilizado para consulta neste navegador. Não revisado automaticamente.'}]});
     if(!persist()){error.textContent=ui.storageError;return;}closeDrawer();ui.contract=id;ui.chat=[];nav('assistant');toast('Documento adicionado. Faça uma pergunta para localizar trechos.');
   }
 });

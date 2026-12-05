@@ -215,6 +215,27 @@ test('signature questions retain source clauses and dates written in words',()=>
   assert.match(html,/15 de janeiro de 2026/);assert.match(html,/data-clause="assinatura"/);
   assert.ok(!html.includes('Linha do tempo disponível'));
 });
+test('alert terms do not hide dates from recorded events',()=>{
+  const db=seed();
+  const receipt=answer('Quando o documento foi recebido para revisão?',db.contracts[0]);
+  assert.match(receipt,/Documento recebido para revisão/);assert.match(receipt,/24 de nov/);
+  const exclusion=answer('Quando a cláusula foi excluída?',db.contracts[3]);
+  assert.match(exclusion,/Cláusula excluída/);assert.match(exclusion,/01 de dez/);
+});
+test('event searches match import and receipt gender variations in existing portfolios',()=>{
+  for(const title of ['Carta importado','Carta importada','Contrato importado']){
+    const c={id:'x',code:'X',imported:true,clauses:[{id:'p0',title:'Trecho 1',text:'Conteúdo sem datas nem referência ao evento.'}],timeline:[{date:'2026-12-05',title,text:'Adicionado à carteira.'}]};
+    const html=answer('Quando a carta foi importada?',c);
+    assert.ok(html.includes(title==='Carta importado'?'Carta importada':title));assert.match(html,/05 de dez/);
+  }
+  assert.match(answer('Quando a carta foi recebida?',seed().contracts[0]),/24 de nov/);
+});
+test('answers preserve the matching text at the end of imported chunks',()=>{
+  const c={id:'x',code:'X',imported:true,timeline:[],clauses:[{id:'p0',title:'Trecho 1',text:'Contexto do documento. '.repeat(100)+'Assinado em 15 de janeiro de 2026.'}]};
+  const html=answer('Quando o contrato foi assinado?',c);
+  assert.ok(c.clauses[0].text.length>1800);assert.match(html,/15 de janeiro de 2026/);
+  assert.match(html,/data-clause="p0"/);
+});
 test('a stale tab cannot overwrite a newer stored portfolio',()=>{
   let stored=null;const storage={getItem:()=>stored,setItem:(_key,value)=>stored=value};
   const first=saveSnapshot(storage,null,{contracts:['original']});assert.equal(first.ok,true);
