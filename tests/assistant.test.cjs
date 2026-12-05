@@ -352,6 +352,20 @@ test('explicit review points about a clause value include its open payment alert
   assert.deepEqual(sources(html),['pagamento']);
 });
 
+test('a factual question mentioning review points cites the fact and adds the alert',()=>{
+  const payment=seed().contracts.find(c=>c.id==='ct6');
+  for(const question of [
+    'Para os pontos de revisão, qual é o valor mensal da cláusula 2?',
+    'Qual é o valor mensal da cláusula 2 e quais são os pontos de revisão?',
+  ]){
+    const html=answer(question,payment);
+    assert.match(html,/O valor mensal será de R\$ 24\.000/);
+    assert.match(html,/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
+    assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+    assert.ok(html.indexOf('R$ 24.000')<html.indexOf('Prazo de pagamento alterado'));
+  }
+});
+
 test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
   const c=seed().contracts[5];
   const review=answer('Quais pontos precisam de revisão?',c);

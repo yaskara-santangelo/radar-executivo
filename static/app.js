@@ -355,9 +355,10 @@ function eventDateScore(text,term){
   });
   return attributed?8:0;
 }
+const reviewPoints=/\bpontos? (?:de revisao|(?:que )?precisam? de revisao)\b/;
 function intentFor(q){
   if(/\b(?:linha do tempo|cronologi\w*|historico|sequencia dos fatos|o que aconteceu)\b/.test(q))return 'timeline';
-  if(/\bpontos? (?:de revisao|(?:que )?precisam? de revisao)\b/.test(q))return 'review';
+  if(reviewPoints.test(q))return 'review';
   if(/\bquando\b.*\b(?:necessari[oa]|obrigatori[oa]|exigid[oa])\b/.test(q))return 'search';
   if(historicalDateTerm(q))return 'eventDate';
   if(/\b(?:mudou|mudanca\w*|alterad\w*|alteracao\w*|excluid\w*|exclusao|diferenca\w*|versao anterior|redacao anterior|compar\w*|aditiv\w*)\b/.test(q))return 'change';
@@ -391,7 +392,21 @@ function rankEvidence(clauses,words,scoreEvidence,requireTopic,quoteSections=sec
   }).sort((a,b)=>b.score-a.score).slice(0,3);
 }
 function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
-  const q=norm(question),intent=intentFor(q);
+  const q=norm(question).trim(),intent=intentFor(q);
+  if(intent==='review'&&reviewPoints.test(q)){
+    const fact=q.split(/[;,?!]|\s+e\s+(?=(?:qual|quais|quanto|quando|como|quem|os pontos?)\b)/)
+      .map(part=>part.trim())
+      .find(part=>/^(?:qual|quais|quanto|quando|como|quem|o que|em que data)\b/.test(part)&&!reviewPoints.test(part));
+    if(fact){
+      const factIntent=intentFor(fact);
+      if(factIntent!=='review'&&(factIntent!=='search'||queryWords(fact).length)){
+        return answerIntent(fact,factIntent,c,alerts,false)+answerIntent(q,intent,c,alerts);
+      }
+    }
+  }
+  return answerIntent(q,intent,c,alerts);
+}
+function answerIntent(q,intent,c,alerts,includeRiskAlerts=true){
   const refs=[...q.matchAll(clauseReference)].map(m=>m[1]||m[2]);
   const allClauses=documentClauses(c);
   const clauses=refs.length?allClauses.filter(cl=>refs.includes(clauseNumber(cl))):allClauses;
@@ -436,7 +451,7 @@ function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
     const [title,missing,score]=intents[intent];
     const ranked=rankEvidence(clauses,historical?[...words,historical]:words,score,!refs.length&&!identityQuestion,intent==='deadline'?deadlineSections:sections);
     const activity=historical?relatedActivity([historical]):intent==='risk'?relatedActivity(words):'';
-    const relatedAlerts=intent==='risk'&&!words.length?alertAnswer(c,clauses,alerts):'';
+    const relatedAlerts=intent==='risk'&&includeRiskAlerts&&!words.length?alertAnswer(c,clauses,alerts):'';
     return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+activity+relatedAlerts+note;
   }
   const searchWords=intent==='search'&&/\banterior\b/.test(q)?[...words,'anterior']:words;
