@@ -149,6 +149,14 @@ test('timeline orders Portuguese and numeric dates and keeps separate events on 
   assert.match(html,/Movimentações registradas no Radar/);
 });
 
+test('timeline corrects the legacy letter import label without relabeling contract imports',()=>{
+  const timeline=[{date:'2026-12-05',title:'Carta importado',text:'Carta disponível.'},{date:'2026-12-06',title:'Contrato importado',text:'Contrato disponível.'}];
+  const html=answer('Mostre a linha do tempo',{...letter,timeline});
+  assert.match(html,/Carta importada/);
+  assert.match(html,/Contrato importado/);
+  assert.doesNotMatch(html,/Carta importado/);
+});
+
 test('asking when a specific event happened cites that event, not the general timeline',()=>{
   const html=answer('Quando a fornecedora confirmou o recebimento?',letter);
   assert.match(html,/Data mencionada no documento/);
