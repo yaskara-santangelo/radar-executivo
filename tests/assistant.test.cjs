@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,answer,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
+const {seed,answer,esc,norm,parseMonthlyAmount,prepareImport,money,saveSnapshot,plural,sortAlerts,sumAmounts,importReminderDetails}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -157,4 +157,14 @@ test('an import reminder does not intercept a question about price revision',()=
   for(const question of ['Quais são os alertas?', 'Há um lembrete de importação?']){
     assert.ok(answer(question,imported.contract,[alert]).includes(alert.title));
   }
+});
+
+test('import reminder shows the saved client, exact monthly value and end date',()=>{
+  const details=importReminderDetails({amount:9876.54,end:'2027-12-31'},'Serviços & Manutenção <SP>');
+  assert.match(details,/Cliente:<\/b> Serviços &amp; Manutenção &lt;SP&gt;/);
+  assert.match(details,/Valor mensal:<\/b> R\$\s9\.876,54/);
+  assert.match(details,/Fim da vigência:<\/b> 31 de dez.*2027/);
+  const optional=importReminderDetails({amount:null,end:null},'Serviços');
+  assert.match(optional,/Valor mensal:<\/b> Não informado/);
+  assert.match(optional,/Fim da vigência:<\/b> Não informada/);
 });
