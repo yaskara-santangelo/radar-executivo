@@ -370,6 +370,19 @@ test('a factual question mentioning review points cites the fact and adds the al
   }
 });
 
+test('mixed questions without a clause number add only the alerts for the cited evidence',()=>{
+  const {contracts,alerts}=seed();
+  const payment=contracts.find(c=>c.id==='ct6');
+  const paymentAlert=alerts.find(a=>a.id==='a4');
+  const unrelatedAlert={...paymentAlert,id:'duration-alert',clause:'vigencia',title:'Conferir aviso de rescisão'};
+  const html=answer('Qual é o prazo de pagamento e quais são os pontos de revisão?',payment,[paymentAlert,unrelatedAlert]);
+  assert.match(html,/Prazo indicado no documento/);
+  assert.match(html,/60 dias após a emissão da nota fiscal/);
+  assert.match(html,/data-action="source"[^>]*data-clause="pagamento"/);
+  assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+  assert.doesNotMatch(html,/data-id="duration-alert"/);
+});
+
 test('mixed deadline questions use normal deadline evidence and only the named clause alerts',()=>{
   const {contracts,alerts}=seed();
   const payment=contracts.find(c=>c.id==='ct6');

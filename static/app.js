@@ -296,8 +296,8 @@ function clauseStatus(cl,alerts){
   if(cl.previousVersion||markedAs('Cláusula alterada'))return '<p><strong>Cláusula alterada.</strong></p>';
   return '';
 }
-function excerpt(c,cl,quotes,alerts){
-  return `<blockquote><strong>${esc(clauseLabel(cl))}</strong>${clauseStatus(cl,alerts)}${quotes.map(text=>`<p>${esc(text)}</p>`).join('')}${source(c,cl)}</blockquote>`;
+function excerpt(cl,quotes,alerts,cite){
+  return `<blockquote><strong>${esc(clauseLabel(cl))}</strong>${clauseStatus(cl,alerts)}${quotes.map(text=>`<p>${esc(text)}</p>`).join('')}${cite(cl)}</blockquote>`;
 }
 const timelineTitle=title=>title==='Carta importado'?'Carta importada':title;
 function recordedActivity(events,title){
@@ -305,12 +305,12 @@ function recordedActivity(events,title){
   const activity=[...events].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>`<div><small>${date(t.date)}</small><strong>${esc(timelineTitle(t.title))}</strong><p>${esc(t.text)}</p>${t.alert&&db.alerts.some(a=>a.id===t.alert)?button('Ver alerta','alert','source-link',`data-id="${esc(t.alert)}"`):''}</div>`).join('');
   return `<p><strong>${title}</strong></p><div class="answer-timeline">${activity}</div>`;
 }
-function timelineAnswer(c,clauses,alerts){
+function timelineAnswer(c,clauses,alerts,cite){
   const dated=clauses.flatMap(cl=>[
     ...sections(cl.text),
     ...sections(cl.previousVersion||'').map(text=>'Versão anterior: '+text),
   ].flatMap(text=>[...new Set(datesIn(text))].map(value=>({cl,text,value})))).sort((a,b)=>a.value.localeCompare(b.value));
-  const excerpts=dated.map(({cl,text,value})=>`<blockquote><small>${date(value)}</small>${clauseStatus(cl,alerts)}<p>${esc(text)}</p>${source(c,cl)}</blockquote>`).join('');
+  const excerpts=dated.map(({cl,text,value})=>`<blockquote><small>${date(value)}</small>${clauseStatus(cl,alerts)}<p>${esc(text)}</p>${cite(cl)}</blockquote>`).join('');
   return '<p><strong>Linha do tempo disponível</strong></p><p>Os trechos mostram o que o documento menciona em cada data. Um prazo citado não confirma que a ação foi realizada.</p><p><strong>Datas encontradas no documento</strong></p>'+
     (excerpts||'<p>Não encontrei datas explícitas nos trechos consultados.</p>')+
     recordedActivity(c.timeline||[],'Movimentações registradas no Radar');
@@ -413,12 +413,17 @@ function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
   if(refs.length&&!clauses.length)return '<p>Não encontrei a cláusula '+esc(refs.join(', '))+' no documento selecionado. Confira a numeração ou indique o assunto da cláusula.</p>';
   const fact=q.replace(reviewRequest,'');
   const mixed=fact!==q&&factRequest.test(fact);
-  const result=answerIntent(mixed?fact:q,c,alerts,clauses,refs,mixed);
-  return result+(mixed&&refs.length?alertAnswer(c,clauses,alerts):'');
+  const cited=new Set();
+  const cite=cl=>{
+    cited.add(cl);
+    return source(c,cl);
+  };
+  const result=answerIntent(mixed?fact:q,c,alerts,clauses,refs,mixed,cite);
+  return result+(mixed?alertAnswer(c,refs.length?clauses:[...cited],alerts):'');
 }
-function answerIntent(q,c,alerts,clauses,refs,mixed){
+function answerIntent(q,c,alerts,clauses,refs,mixed,cite){
   const intent=intentFor(q);
-  if(intent==='timeline')return timelineAnswer(c,clauses,alerts);
+  if(intent==='timeline')return timelineAnswer(c,clauses,alerts,cite);
   const words=queryWords(q.replace(clauseReference,''));
   const relatedActivity=terms=>refs.length?'':recordedActivity((c.timeline||[]).filter(t=>terms.some(term=>norm(t.title+' '+t.text).includes(term))).slice(0,6),'Movimentações registradas relacionadas');
   if(intent==='review'&&!c.imported)return (alertAnswer(c,clauses,alerts)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>')+relatedActivity(words);
@@ -427,7 +432,7 @@ function answerIntent(q,c,alerts,clauses,refs,mixed){
   const importReviewNote=pendingReminder?'<p class="answer-note">Lembrete de importação pendente: '+button(esc(pendingReminder.title),'alert','source-link',`data-id="${esc(pendingReminder.id)}"`)+'. Não é uma análise jurídica.</p>'
     :openImportAlerts?.length===0?'<p>Não há alertas em aberto'+(refs.length?' nos trechos consultados':' para este documento')+'. Isso não significa que o documento esteja livre de riscos.</p>':'';
   const note='<p class="answer-note">Confira o texto completo na fonte. Esta resposta não é um parecer jurídico.</p>';
-  const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(c,cl,quotes,alerts)).join('');
+  const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(cl,quotes,alerts,cite)).join('');
   const renderFinding=(title,missing,ranked)=>'<p>'+(ranked.length?'<strong>'+title+'</strong>':missing)+'</p>'+renderRanked(ranked);
   if(intent==='change'){
     const versions=rankEvidence(clauses.filter(cl=>cl.previousVersion),words,()=>8,!refs.length,text=>[text]);
