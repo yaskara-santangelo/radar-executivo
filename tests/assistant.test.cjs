@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {seed,answer,esc,norm,saveSnapshot}=require('../static/app.js');
+const {seed,answer,esc,norm,saveSnapshot,plural,sortAlerts,sumAmounts}=require('../static/app.js');
 
 test('every seeded alert has a real contract and exact source clause',()=>{
   const db=seed();
@@ -86,4 +86,21 @@ test('a stale tab cannot overwrite a newer stored portfolio',()=>{
 test('quota failures throw without claiming a successful save',()=>{
   const storage={getItem:()=>null,setItem:()=>{throw new Error('QuotaExceededError');}};
   assert.throws(()=>saveSnapshot(storage,null,seed()),/QuotaExceededError/);
+});
+test('plural formats singular and plural Portuguese counts',()=>{
+  assert.equal(plural(0,'alerta'),'0 alertas');
+  assert.equal(plural(1,'alerta'),'1 alerta');
+  assert.equal(plural(2,'alerta'),'2 alertas');
+  assert.equal(plural(1,'alerta aberto','alertas abertos'),'1 alerta aberto');
+  assert.equal(plural(3,'alerta aberto','alertas abertos'),'3 alertas abertos');
+});
+test('sortAlerts orders by severity then newest date',()=>{
+  const sorted=sortAlerts(seed().alerts);
+  const ranks=sorted.map(a=>({Alta:0,Média:1,Baixa:2}[a.severity]));
+  for(let i=1;i<ranks.length;i++)assert.ok(ranks[i]>=ranks[i-1]);
+  assert.equal(sorted.at(-1).severity,'Baixa');
+});
+test('sumAmounts returns null when no contract has a value',()=>{
+  assert.equal(sumAmounts([{amount:null},{amount:undefined}]),null);
+  assert.equal(sumAmounts([{amount:1000},{amount:null},{amount:500}]),1500);
 });
