@@ -41,6 +41,18 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json['text'], text)
 
+    def test_legacy_and_utf16_encodings_preserve_portuguese(self):
+        for encoding, dash in (('cp1252', '—'), ('latin-1', '-'), ('utf-16', '—')):
+            text = f'Cláusula de rescisão {dash} aviso prévio.\r\nValor mensal: R$ 12.345,67.'
+            with self.subTest(encoding=encoding):
+                response = self.upload(text.encode(encoding), 'contrato.TXT')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json['text'], text.replace('\r\n', '\n'))
+
+    def test_binary_text_with_printable_suffix_is_rejected(self):
+        response = self.upload(b'\0\x03Texto de contrato meramente demonstrativo', 'binario.txt')
+        self.assertEqual(response.status_code, 400)
+
     def test_missing_or_invalid_file_rejected(self):
         self.assertEqual(self.client.post('/api/extract').status_code, 400)
         for data, name in ((b'not a PDF', 'test.pdf'), (b'hello', 'image.png'), (b'\xff\xfe', 'bad.txt'), (b'%PDF-broken', 'broken.pdf')):
@@ -54,6 +66,23 @@ class AppTests(unittest.TestCase):
         response = self.upload(buffer.getvalue(), 'blank.pdf')
         self.assertEqual(response.status_code, 400)
         self.assertIn('OCR', response.json['error'])
+        self.assertIn('cole o texto', response.json['error'])
+
+    def test_mixed_pdf_warns_when_only_some_pages_have_text(self):
+        pdf = PdfWriter()
+        page = pdf.add_blank_page(width=612, height=792)
+        font = DictionaryObject({NameObject('/Type'): NameObject('/Font'), NameObject('/Subtype'): NameObject('/Type1'), NameObject('/BaseFont'): NameObject('/Helvetica')})
+        page[NameObject('/Resources')] = DictionaryObject({NameObject('/Font'): DictionaryObject({NameObject('/F1'): font})})
+        content = DecodedStreamObject()
+        content.set_data(b'BT /F1 12 Tf 50 700 Td (Contrato: pagamento mensal de R$ 1500 no dia 10.) Tj ET')
+        page[NameObject('/Contents')] = pdf._add_object(content)
+        pdf.add_blank_page(width=612, height=792)
+        buffer = io.BytesIO()
+        pdf.write(buffer)
+        response = self.upload(buffer.getvalue(), 'misto.pdf')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('pagamento mensal de R$ 1500', response.json['text'])
+        self.assertIn('1 de 2', response.json['warning'])
 
     def test_encrypted_pdf_rejected(self):
         pdf = PdfWriter()
