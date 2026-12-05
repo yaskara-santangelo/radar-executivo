@@ -435,6 +435,14 @@ document.addEventListener('submit',event=>{
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'){if(ui.drawer)closeDrawer();else if(ui.menu&&document.querySelector('[data-action="menu"]').offsetParent!==null){setMenu(false);}}
   if(event.key==='Enter'&&!event.shiftKey&&event.target.id==='question'){event.preventDefault();document.getElementById('chat-form').requestSubmit();}
+  if(event.key==='Tab'&&ui.menu&&!ui.drawer&&document.querySelector('[data-action="menu"]').offsetParent!==null){
+    const focusable=[...document.querySelectorAll('#primary-sidebar button,#primary-sidebar a[href],[data-action="menu"]')].filter(el=>!el.disabled&&el.offsetParent!==null);
+    const active=document.activeElement;
+    if(!focusable.includes(active)||active===(event.shiftKey?focusable[0]:focusable.at(-1))){
+      event.preventDefault();
+      (event.shiftKey?focusable.at(-1):focusable[0])?.focus();
+    }
+  }
   if(event.key==='Tab'&&ui.drawer){const dialog=document.querySelector('.dialog'),focusable=[...dialog.querySelectorAll('button,input,select,textarea,a[href]')].filter(e=>!e.disabled&&e.offsetParent!==null);const first=focusable[0],last=focusable.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&(document.activeElement===last||document.activeElement===dialog)){event.preventDefault();first?.focus();}}
 });
 render();
