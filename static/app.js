@@ -54,7 +54,7 @@ function seed(){
   contracts[5].clauses.find(c=>c.id==='pagamento').text='O valor mensal será de R$ 24.000. O pagamento será realizado em até 60 dias após a emissão da nota fiscal. Na versão anterior, o prazo previsto era de 30 dias.';
   contracts[3].clauses.find(c=>c.id==='foro').text='[Trecho excluído na versão de 01/12/2026] A contratada apresentará garantia de execução correspondente a 5% do valor total contratado.';
   for(const a of alerts){a.resolved=false;contracts.find(c=>c.id===a.contract).timeline.push({date:a.date,title:a.change,text:a.title,alert:a.id});}
-  return {version:1,clients:clientsSeed,contracts,alerts};
+  return {version:1,clients:clientsSeed.map(client=>({...client})),contracts,alerts};
 }
 let db;
 try{const saved=JSON.parse(localStorage.getItem('radar-executivo-v1'));db=saved?.version===1&&Array.isArray(saved.contracts)&&Array.isArray(saved.clients)&&Array.isArray(saved.alerts)?saved:seed();}catch{db=seed();}
