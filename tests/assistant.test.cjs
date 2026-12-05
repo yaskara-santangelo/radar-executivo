@@ -29,3 +29,97 @@ test('uploaded HTML and document text are escaped',()=>{
   const html=answer('pagamento',c);assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;img'));
 });
 test('accented queries normalize consistently',()=>assert.equal(norm('Rescisão e Vigência'),'rescisao e vigencia'));
+
+const letter={
+  id:'letter',code:'CA-IMP-001',imported:true,
+  timeline:[{date:'2026-12-05',title:'Carta importada',text:'Texto disponível no Radar.'}],
+  clauses:[
+    {id:'p0',title:'Trecho 1',text:'Em 5 de março de 2026, a Aurora notificou a entrega incompleta. Em 5 de março de 2026, a fornecedora confirmou o recebimento.'},
+    {id:'p1',title:'Trecho 2',text:'CLÁUSULA 2 — Regularização. A fornecedora deverá regularizar a entrega até 15 de março de 2026.'},
+    {id:'p2',title:'Trecho 3',text:'CLÁUSULA 3 — Consequências. Se a fornecedora não regularizar a entrega no prazo, poderá ser aplicada multa de R$ 5.000.'},
+    {id:'p3',title:'Trecho 4',text:'CLÁUSULA 20 — Partes. Contratante: Aurora Ltda. Contratada: Fornecedora Brasil Ltda.'},
+  ],
+};
+const sources=html=>[...html.matchAll(/data-clause="([^"]+)"/g)].map(m=>m[1]);
+
+test('deadline questions phrased with quando cite the passage that sets the deadline, not an incidental reference',()=>{
+  const html=answer('Quando vence o prazo de regularização?',letter);
+  assert.match(html,/Prazo indicado no documento/);
+  assert.match(html,/deverá regularizar a entrega até 15 de março de 2026/);
+  assert.doesNotMatch(html,/Linha do tempo disponível|poderá ser aplicada multa/);
+  assert.deepEqual(sources(html),['p1']);
+  assert.match(html,/Fonte: Cláusula 2 · CA-IMP-001/);
+  assert.match(html,/data-action="source"/);
+});
+
+test('numbered clause queries use exact legal numbers and never infer them from chunk numbers',()=>{
+  const html=answer('O que mudou na cláusula 2?',letter);
+  assert.match(html,/Não há outra versão para comparar/);
+  assert.match(html,/deverá regularizar a entrega/);
+  assert.doesNotMatch(html,/Fornecedora Brasil Ltda/);
+  assert.deepEqual(sources(html),['p1']);
+  const missing=answer('O que diz a cláusula 4?',letter);
+  assert.match(missing,/Não encontrei a cláusula 4/);
+  assert.deepEqual(sources(missing),[]);
+  const subclause={...letter,clauses:[...letter.clauses,{id:'sub',title:'Trecho 5',text:'CLÁUSULA 2.1 — A obrigação pode ser cumprida em duas etapas.'}]};
+  assert.deepEqual(sources(answer('O que diz a cláusula 2.1?',subclause)),['sub']);
+});
+
+test('clause changes cite the recorded before and after text without claiming to compare versions',()=>{
+  const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
+  assert.match(html,/O Radar não tem outra versão/);
+  assert.match(html,/60 dias após a emissão da nota fiscal/);
+  assert.match(html,/Na versão anterior, o prazo previsto era de 30 dias/);
+  assert.deepEqual(sources(html),['pagamento']);
+});
+
+test('risk questions quote the conditional penalty in an import and avoid inventing a risk without evidence',()=>{
+  const html=answer('Qual é o risco?',letter);
+  assert.match(html,/Se a fornecedora não regularizar a entrega no prazo, poderá ser aplicada multa de R\$ 5\.000/);
+  assert.deepEqual(sources(html),['p2']);
+  const missing=answer('Qual é o risco na cláusula 20?',letter);
+  assert.match(missing,/Isso não significa que não haja risco/);
+  assert.deepEqual(sources(missing),[]);
+  assert.deepEqual(sources(answer('Qual é o risco de compartilhar dados?',letter)),[]);
+});
+
+test('questions about parties and obligations cite identification and attribution rather than inferring from context',()=>{
+  const parties=answer('Quem são as partes?',letter);
+  assert.match(parties,/Aurora Ltda/);
+  assert.match(parties,/Fornecedora Brasil Ltda/);
+  assert.deepEqual(sources(parties),['p3']);
+  const obligation=answer('Quem deve regularizar a entrega?',letter);
+  assert.match(obligation,/A fornecedora deverá regularizar a entrega/);
+  assert.deepEqual(sources(obligation),['p1']);
+});
+
+test('timeline orders Portuguese and numeric dates and keeps separate events on the same day',()=>{
+  const c={...letter,clauses:[...letter.clauses,{id:'p4',title:'Trecho 5',text:'Em 2026-02-03, foi aberta a apuração. Em 4-2-2026, o prazo foi comunicado. Em 6.3.2026, enviamos o aviso. Em 31 de fevereiro de 2026, consta uma data inválida.'}]};
+  const html=answer('Mostre a linha do tempo do problema',c);
+  const events=['foi aberta a apuração','o prazo foi comunicado','notificou a entrega incompleta','confirmou o recebimento','enviamos o aviso','regularizar a entrega','Carta importada'];
+  let previous=-1;
+  for(const event of events){
+    const i=html.indexOf(event);
+    assert.ok(i>previous,event);
+    previous=i;
+  }
+  assert.doesNotMatch(html,/uma data inválida/);
+  assert.deepEqual(sources(html),['p4','p4','p0','p0','p4','p1']);
+  assert.match(html,/Movimentações registradas no Radar/);
+});
+
+test('asking when a specific event happened cites that event, not the general timeline',()=>{
+  const html=answer('Quando a fornecedora confirmou o recebimento?',letter);
+  assert.match(html,/Data mencionada no documento/);
+  assert.match(html,/confirmou o recebimento/);
+  assert.doesNotMatch(html,/notificou a entrega|Carta importada/);
+  assert.deepEqual(sources(html),['p0']);
+});
+
+test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
+  const c=seed().contracts[5];
+  const review=answer('Quais pontos precisam de revisão?',c);
+  assert.match(review,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+  assert.match(review,/Fonte: Cláusula 2 · CT-2026-006/);
+  assert.match(answer('O que mudou na cláusula 2?',c),/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
+});

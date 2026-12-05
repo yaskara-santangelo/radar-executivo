@@ -58,7 +58,7 @@ function seed(){
 }
 let db;
 try{const saved=JSON.parse(localStorage.getItem('radar-executivo-v1'));db=saved?.version===1&&Array.isArray(saved.contracts)&&Array.isArray(saved.clients)&&Array.isArray(saved.alerts)?saved:seed();}catch{db=seed();}
-let ui={page:'overview',query:'',category:'Todas',severity:'Todas',alertStatus:'Abertos',client:'Todos',expanded:null,drawer:null,drawerContract:null,contract:null,clause:null,chat:[],question:'',menu:false};
+let ui={page:'overview',query:'',category:'Todas',severity:'Todas',alertStatus:'Abertos',client:'Todos',expanded:null,drawer:null,drawerContract:null,drawerAlert:null,contract:null,clause:null,chat:[],question:'',menu:false};
 let returnFocus=null;
 const getClient=id=>db.clients.find(c=>c.id===id);
 const getContract=id=>db.contracts.find(c=>c.id===id);
@@ -115,15 +115,15 @@ function contractsPage(){
 }
 function clientsPage(){const clients=db.clients.filter(c=>norm(c.name+' '+c.sector).includes(norm(ui.query)));return heading('SEUS RELACIONAMENTOS','Clientes','Uma carteira organizada começa por quem está do outro lado.',button(icon('plus')+' Novo contrato','import','btn primary'))+`<div class="toolbar">${searchField('Buscar cliente')}<span class="result-count">${clients.length} clientes</span></div><div class="clients-grid">${clients.map(cl=>{const contracts=db.contracts.filter(c=>c.client===cl.id),alerts=activeAlerts().filter(a=>contracts.some(c=>c.id===a.contract));return `<button class="panel client-card" data-action="client" data-id="${esc(cl.id)}"><div>${avatar(cl)}${icon('arrow')}</div><h2>${esc(cl.name)}</h2><p>${esc(cl.sector)}</p><dl><div><dt>Contratos</dt><dd>${contracts.length}</dd></div><div><dt>Alertas abertos</dt><dd>${alerts.length}</dd></div></dl><div class="client-card-footer"><span>Valor mensal informado</span><strong>${money(contracts.reduce((n,c)=>n+(c.amount||0),0))}</strong></div></button>`;}).join('')||empty('Nenhum cliente encontrado','Tente outro nome ou segmento.')}</div>`;}
 function alertsPage(){const alerts=db.alerts.filter(a=>(ui.alertStatus==='Todos'||(ui.alertStatus==='Revisados'?a.resolved:!a.resolved))&&(ui.category==='Todas'||a.category===ui.category)&&(ui.severity==='Todas'||a.severity===ui.severity)&&norm(a.title+' '+getContract(a.contract).title+' '+getClient(getContract(a.contract).client).name).includes(norm(ui.query)));return heading('ATENÇÃO AOS DETALHES','Alertas de revisão','Cada alerta leva você ao trecho exato que precisa de atenção.')+`<div class="category-tabs" role="group" aria-label="Tipo de revisão">${['Todas',...categories].map(c=>button((c==='Todas'?'Todos os tipos':c)+` <span>${activeAlerts().filter(a=>c==='Todas'||a.category===c).length}</span>`,'category-filter',`category-tab ${ui.category===c?'selected':''}`,`data-category="${c}" aria-pressed="${ui.category===c}"`)).join('')}</div><div class="toolbar">${searchField('Buscar ocorrência, contrato ou cliente')}<label class="filter-label">Prioridade<select id="severity-filter">${options(['Todas','Alta','Média','Baixa'],ui.severity)}</select></label><label class="filter-label">Situação<select id="alert-status">${options(['Abertos','Revisados','Todos'],ui.alertStatus)}</select></label><span class="result-count">${alerts.length} ocorrências</span></div><section class="panel">${alertTable(alerts)}</section><p class="footnote">${icon('info')} Os alertas iniciais são exemplos fictícios, não uma análise jurídica automatizada.</p>`;}
-function assistantPage(){const selected=getContract(ui.contract)||db.contracts[0];ui.contract=selected.id;return heading('LEITURA COM CONTEXTO','Assistente documental','Do trecho à resposta. Da primeira versão à linha do tempo.',button(icon('upload')+' Importar documento','import','btn'))+`<div class="assistant-layout"><aside class="panel context-panel"><div class="panel-heading"><h2>Documento em contexto</h2></div><div class="context-inner"><label class="field">Selecione um contrato<select id="chat-contract">${db.contracts.map(c=>`<option value="${esc(c.id)}" ${c.id===selected.id?'selected':''}>${esc(c.code+' · '+c.title)}</option>`).join('')}</select></label><span class="file-box large">${icon('file')}</span><h3>${esc(selected.title)}</h3><p>${esc(getClient(selected.client).name)}</p>${badge(selected.code,'slate')}<dl><div><dt>Trechos disponíveis</dt><dd>${selected.clauses.length}</dd></div><div><dt>Alertas abertos</dt><dd>${contractAlerts(selected.id).length}</dd></div></dl>${button('Abrir documento '+icon('external'),'contract','btn full',`data-id="${esc(selected.id)}"`)}<div class="local-info">${icon('info')}<p><strong>Como funciona</strong>Busca local por palavras e temas no documento selecionado. Mostra os trechos encontrados, sem gerar parecer jurídico ou usar IA externa.</p></div></div></aside><section class="panel chat-panel"><div class="chat-top"><span class="assistant-mark">${icon('spark')}</span><div><strong>Assistente Radar</strong><small><i class="status-dot green"></i> Leitura local do documento</small></div>${button('Limpar conversa','clear-chat','text-btn')}</div><div class="chat-messages" id="chat-messages" aria-live="polite">${ui.chat.length?ui.chat.map(m=>`<div class="message ${m.role}">${m.role==='assistant'?`<span class="message-avatar">${icon('spark')}</span>`:''}<div class="message-content">${m.html||`<p>${esc(m.text)}</p>`}</div>${m.role==='user'?'<span class="avatar small blue">YS</span>':''}</div>`).join(''):`<div class="chat-welcome"><span class="welcome-icon">${icon('spark')}</span><h2>O que vamos esclarecer?</h2><p>Faça uma pergunta sobre <strong>${esc(selected.title)}</strong> ou explore uma das sugestões abaixo.</p><div class="suggestions">${[['Qual é o valor e a condição de pagamento?','file'],['Quais pontos precisam de revisão?','bell'],['Mostre a linha do tempo do problema','clock']].map(([q,i])=>button(icon(i)+esc(q)+icon('arrow'),'suggestion','suggestion',`data-question="${esc(q)}"`)).join('')}</div></div>`}</div><form id="chat-form" class="chat-form"><label class="sr-only" for="question">Sua pergunta sobre o documento</label><textarea id="question" name="question" placeholder="Pergunte sobre o contrato selecionado..." rows="2" maxlength="1000" required></textarea><button class="send-button" type="submit" aria-label="Enviar pergunta">${icon('arrow')}</button></form><p class="chat-disclaimer">Respostas por extração de trechos. Confirme o contexto antes de decidir.</p></section></div>`;}
+function assistantPage(){const selected=getContract(ui.contract)||db.contracts[0];ui.contract=selected.id;return heading('LEITURA COM CONTEXTO','Assistente documental','Consulte contratos e cartas, confira as fontes e organize os fatos por data.',button(icon('upload')+' Importar documento','import','btn'))+`<div class="assistant-layout"><aside class="panel context-panel"><div class="panel-heading"><h2>Documento em contexto</h2></div><div class="context-inner"><label class="field">Selecione um documento<select id="chat-contract">${db.contracts.map(c=>`<option value="${esc(c.id)}" ${c.id===selected.id?'selected':''}>${esc(c.code+' · '+c.title)}</option>`).join('')}</select></label><span class="file-box large">${icon('file')}</span><h3>${esc(selected.title)}</h3><p>${esc(getClient(selected.client).name)}</p>${badge(selected.code,'slate')}<dl><div><dt>Trechos disponíveis</dt><dd>${selected.clauses.length}</dd></div><div><dt>Alertas abertos</dt><dd>${contractAlerts(selected.id).length}</dd></div></dl>${button('Abrir documento '+icon('external'),'contract','btn full',`data-id="${esc(selected.id)}"`)}<div class="local-info">${icon('info')}<p><strong>Como funciona</strong>Busca local por palavras e temas no documento selecionado. Mostra os trechos encontrados, sem gerar parecer jurídico ou usar IA externa.</p></div></div></aside><section class="panel chat-panel"><div class="chat-top"><span class="assistant-mark">${icon('spark')}</span><div><strong>Assistente Radar</strong><small><i class="status-dot green"></i> Leitura local do documento</small></div>${button('Limpar conversa','clear-chat','text-btn')}</div><div class="chat-messages" id="chat-messages" aria-live="polite">${ui.chat.length?ui.chat.map(m=>`<div class="message ${m.role}">${m.role==='assistant'?`<span class="message-avatar">${icon('spark')}</span>`:''}<div class="message-content">${m.html||`<p>${esc(m.text)}</p>`}</div>${m.role==='user'?'<span class="avatar small blue">YS</span>':''}</div>`).join(''):`<div class="chat-welcome"><span class="welcome-icon">${icon('spark')}</span><h2>O que vamos esclarecer?</h2><p>Faça uma pergunta sobre <strong>${esc(selected.title)}</strong> ou explore uma das sugestões abaixo.</p><div class="suggestions">${[['Qual é o valor e a condição de pagamento?','file'],['Quais pontos precisam de revisão?','bell'],['Mostre a linha do tempo do problema','clock']].map(([q,i])=>button(icon(i)+esc(q)+icon('arrow'),'suggestion','suggestion',`data-question="${esc(q)}"`)).join('')}</div></div>`}</div><form id="chat-form" class="chat-form"><label class="sr-only" for="question">Sua pergunta sobre o documento</label><textarea id="question" name="question" placeholder="Pergunte sobre o documento selecionado..." rows="2" maxlength="1000" required></textarea><button class="send-button" type="submit" aria-label="Enviar pergunta">${icon('arrow')}</button></form><p class="chat-disclaimer">Respostas por extração de trechos. Confirme o contexto antes de decidir.</p></section></div>`;}
 
-function openDrawer(type,id,clause){if(!ui.drawer)returnFocus=document.activeElement;ui.drawer=type;if(id)ui.drawerContract=id;ui.clause=clause||null;renderOverlay();}
+function openDrawer(type,id,clause,alert){if(!ui.drawer)returnFocus=document.activeElement;ui.drawer=type;if(id)ui.drawerContract=id;ui.clause=clause||null;ui.drawerAlert=alert||null;renderOverlay();}
 function closeDrawer(){ui.drawer=null;document.getElementById('overlay').innerHTML='';document.getElementById('app').inert=false;document.body.classList.remove('modal-open');if(returnFocus?.isConnected)returnFocus.focus();}
 function renderOverlay(){
   let html='';
   if(ui.drawer==='document'){
-    const c=getContract(ui.drawerContract),related=db.alerts.filter(a=>a.contract===c.id),selected=related.find(a=>a.clause===ui.clause&&!a.resolved)||related.find(a=>a.clause===ui.clause);
-    html=`<div class="drawer-header"><div><p class="eyebrow">${esc(c.code)} · ${esc(getClient(c.client).name)}</p><h2 id="dialog-title">${esc(c.title)}</h2></div>${button(icon('close'),'close','icon-btn','aria-label="Fechar documento"')}</div><div class="document-toolbar">${badge(c.imported?'Documento importado':'Documento demonstrativo','slate')}<div>${button(icon('download')+' Baixar texto','download','text-btn')}${button(icon('spark')+' Perguntar','drawer-ask','btn primary')}</div></div><div class="document-body"><div class="document-pages"><div class="document-page"><p class="document-kicker">${c.imported?'DOCUMENTO IMPORTADO':'MINUTA DEMONSTRATIVA · NÃO É UM DOCUMENTO JURÍDICO REAL'}</p><h3>${esc(c.title)}</h3><p class="document-client">${esc(getClient(c.client).name)}</p>${c.clauses.map(cl=>`<section id="clause-${esc(cl.id)}" class="clause ${ui.clause===cl.id?'highlighted':''}"><div class="clause-heading"><h4>${esc(cl.title)}</h4>${ui.clause===cl.id?badge('Trecho do alerta','amber'):''}</div><p>${esc(cl.text)}</p>${related.filter(a=>a.clause===cl.id).map(a=>button(icon(a.resolved?'check':'bell')+esc(a.title),'focus-alert',`clause-alert ${a.resolved?'resolved':''}`,`data-id="${esc(a.id)}"`)).join('')}</section>`).join('')}</div></div><aside class="review-sidebar">${selected?`<div class="review-box"><p class="eyebrow">PONTO DE ATENÇÃO</p>${severity(selected)}<h3>${esc(selected.title)}</h3>${badge(selected.category,selected.category==='Legislação'?'blue':'purple')}<p>${esc(selected.description)}</p><div class="suggestion-box"><strong>${esc(selected.change)}</strong><p>${esc(selected.suggestion)}</p></div><small class="muted">Exemplo de revisão. Validação jurídica necessária.</small>${button(icon(selected.resolved?'clock':'check')+(selected.resolved?' Reabrir revisão':' Marcar como revisado'),'resolve',`btn full ${selected.resolved?'':'primary'}`,`data-id="${esc(selected.id)}"`)}<span class="review-state">${selected.resolved?'Revisado em '+date(selected.resolvedAt):'Identificado em '+date(selected.date)}</span></div>`:`<div class="review-box"><h3>${c.imported?'Documento disponível para consulta':'Visão do documento'}</h3><p>${c.imported?'A importação não realiza análise jurídica nem cria alertas automaticamente. Use o assistente para localizar trechos.':'Selecione um alerta no documento para ver o contexto e a sugestão de revisão.'}</p></div>`}<div class="timeline"><h3>${icon('clock')} Linha do tempo</h3>${[...c.timeline].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="timeline-event"><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert?button('Ver trecho '+icon('arrow'),'focus-alert','text-btn',`data-id="${esc(t.alert)}"`):''}</div>`).join('')}</div></aside></div>`;
+    const c=getContract(ui.drawerContract),related=db.alerts.filter(a=>a.contract===c.id),selected=related.find(a=>a.id===ui.drawerAlert);
+    html=`<div class="drawer-header"><div><p class="eyebrow">${esc(c.code)} · ${esc(getClient(c.client).name)}</p><h2 id="dialog-title">${esc(c.title)}</h2></div>${button(icon('close'),'close','icon-btn','aria-label="Fechar documento"')}</div><div class="document-toolbar">${badge(c.imported?'Documento importado':'Documento demonstrativo','slate')}<div>${button(icon('download')+' Baixar texto','download','text-btn')}${button(icon('spark')+' Perguntar','drawer-ask','btn primary')}</div></div><div class="document-body"><div class="document-pages"><div class="document-page"><p class="document-kicker">${c.imported?'DOCUMENTO IMPORTADO':'MINUTA DEMONSTRATIVA · NÃO É UM DOCUMENTO JURÍDICO REAL'}</p><h3>${esc(c.title)}</h3><p class="document-client">${esc(getClient(c.client).name)}</p>${c.clauses.map(cl=>`<section id="clause-${esc(cl.id)}" class="clause ${ui.clause===cl.id?'highlighted':''}"><div class="clause-heading"><h4>${esc(cl.title)}</h4>${ui.clause===cl.id?badge(selected?'Trecho do alerta':'Trecho citado','amber'):''}</div><p>${esc(cl.text)}</p>${related.filter(a=>a.clause===cl.id).map(a=>button(icon(a.resolved?'check':'bell')+esc(a.title),'focus-alert',`clause-alert ${a.resolved?'resolved':''}`,`data-id="${esc(a.id)}"`)).join('')}</section>`).join('')}</div></div><aside class="review-sidebar">${selected?`<div class="review-box"><p class="eyebrow">PONTO DE ATENÇÃO</p>${severity(selected)}<h3>${esc(selected.title)}</h3>${badge(selected.category,selected.category==='Legislação'?'blue':'purple')}<p>${esc(selected.description)}</p><div class="suggestion-box"><strong>${esc(selected.change)}</strong><p>${esc(selected.suggestion)}</p></div><small class="muted">Exemplo de revisão. Validação jurídica necessária.</small>${button(icon(selected.resolved?'clock':'check')+(selected.resolved?' Reabrir revisão':' Marcar como revisado'),'resolve',`btn full ${selected.resolved?'':'primary'}`,`data-id="${esc(selected.id)}"`)}<span class="review-state">${selected.resolved?'Revisado em '+date(selected.resolvedAt):'Identificado em '+date(selected.date)}</span></div>`:`<div class="review-box"><h3>${c.imported?'Documento disponível para consulta':'Visão do documento'}</h3><p>${c.imported?'A importação não realiza análise jurídica nem cria alertas automaticamente. Use o assistente para localizar trechos.':'Selecione um alerta no documento para ver o contexto e a sugestão de revisão.'}</p></div>`}<div class="timeline"><h3>${icon('clock')} Linha do tempo</h3>${[...c.timeline].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="timeline-event"><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert?button('Ver trecho '+icon('arrow'),'focus-alert','text-btn',`data-id="${esc(t.alert)}"`):''}</div>`).join('')}</div></aside></div>`;
   }else if(ui.drawer==='import'){
     html=`<div class="drawer-header"><div><p class="eyebrow">AMPLIE SUA CARTEIRA</p><h2 id="dialog-title">Adicionar documento</h2></div>${button(icon('close'),'close','icon-btn','aria-label="Fechar importação"')}</div><form id="import-form" class="import-form"><p class="subtitle">Importe um contrato ou carta para consultar seu conteúdo.</p><label class="upload-area" for="document-file">${icon('upload')}<strong>Selecione um PDF ou TXT</strong><span>PDF com texto ou TXT UTF-8 · Até 10 MB / 150 páginas</span><input type="file" id="document-file" accept=".pdf,.txt"/><span id="file-status" role="status"></span></label><p class="or-divider">ou cole o texto abaixo</p><label class="field">Texto do documento<textarea id="document-text" rows="6" placeholder="Cole o contrato ou a carta aqui..." maxlength="250000" minlength="20" required></textarea></label><label class="field">Título do documento<input id="document-title" placeholder="Ex.: Contrato de prestação de serviços" maxlength="150" required/></label><div class="form-grid"><label class="field">Cliente<select id="document-client">${db.clients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}<option value="new">+ Novo cliente</option></select></label><label class="field">Tipo<select id="document-kind"><option>Contrato</option><option>Carta</option></select></label></div><label class="field hidden" id="new-client-field">Nome do novo cliente<input id="new-client-name" maxlength="100" /></label><div class="form-grid"><label class="field">Valor mensal (opcional)<input type="number" id="document-amount" min="0" max="999999999" step="0.01" placeholder="0,00"/></label><label class="field">Fim da vigência (opcional)<input type="date" id="document-end"/></label></div><div class="local-info">${icon('info')}<p>O texto será salvo apenas neste navegador. PDFs são processados temporariamente no servidor, sem armazenamento do arquivo. Não há análise jurídica automática nem OCR.</p></div><p id="import-error" class="form-error" role="alert"></p><div class="form-actions">${button('Cancelar','close','btn')}<button id="import-submit" type="submit" class="btn primary">${icon('plus')} Adicionar documento</button></div></form>`;
   }else{
@@ -134,26 +134,134 @@ function renderOverlay(){
   requestAnimationFrame(()=>{document.querySelector('.dialog').focus();if(ui.clause)document.getElementById('clause-'+ui.clause)?.scrollIntoView({block:'center',behavior:'smooth'});});
 }
 
-const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao uma mostre fale pode preciso quero saber contrato documento carta favor explique todos todas'.split(' '));
-function answer(question,c){
-  const q=norm(question);
-  if(/linha do tempo|cronolog|historico|acontec|quando/.test(q)){
-    const events=[...c.timeline].sort((a,b)=>a.date.localeCompare(b.date));
-    const matches=[];const expression=/\b(\d{2})\/(\d{2})\/(\d{4})\b/g;
-    c.clauses.forEach(cl=>{for(const m of cl.text.matchAll(expression)){const value=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(value+'T12:00:00');if(!Number.isNaN(+d)&&d.toISOString().slice(0,10)===value)matches.push({date:value,text:cl.text.slice(Math.max(0,m.index-70),Math.min(cl.text.length,m.index+180)),clause:cl.id});}});
-    const unique=matches.filter((m,i)=>matches.findIndex(x=>x.date===m.date&&x.clause===m.clause)===i).sort((a,b)=>a.date.localeCompare(b.date));
-    return `<p><strong>Linha do tempo disponível</strong></p><p>Separei movimentações registradas de datas citadas no texto. Não infiro eventos que o documento não confirma.</p><div class="answer-timeline">${events.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p></div>`).join('')}</div>${unique.length?`<p><strong>Datas encontradas no documento</strong></p>${unique.slice(0,12).map(m=>`<blockquote><small>${date(m.date)}</small><p>${esc(m.text)}</p>${source(c,m.clause)}</blockquote>`).join('')}`:'<p>Não encontrei outras datas explícitas no formato dia/mês/ano.</p>'}`;
-  }
-  if(/revis|problema|risco|alerta|atencao|alterad|excluid/.test(q)&&!c.imported){const alerts=db.alerts.filter(a=>a.contract===c.id);return `<p><strong>Pontos registrados para este contrato</strong></p>${alerts.length?alerts.map(a=>`<blockquote><strong>${esc(a.title)}</strong><p>${esc(a.description)}</p><small>${a.resolved?'Revisado':'Em aberto'} · ${esc(a.category)}</small>${button('Abrir trecho '+icon('arrow'),'alert','source-link',`data-id="${esc(a.id)}"`)}</blockquote>`).join(''):'<p>Não há alertas registrados. Isso não confirma ausência de riscos ou conformidade jurídica.</p>'}<p class="answer-note">Ocorrências demonstrativas; não representam uma análise jurídica automática.</p>`;}
-  let words=q.split(/[^a-z0-9]+/).filter(w=>w.length>2&&!stopWords.has(w));
+const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao mostre fale pode preciso quero saber contrato documento carta favor explique todos todas quem mudou clausula prazo prazos vence vencimento risco riscos partes obrigacao obrigacoes multa multas penalidade penalidades sancao sancoes consequencia consequencias data termina alteracao mudanca anterior versao deve dias previstos previstas envolvidas aplicavel aplicaveis'.split(' '));
+const clauseReference=/\bclausulas?\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)(?!\d|\.\d)|(?<![\w.])(\d+(?:\.\d+)*)[ªº]?\s+clausula\b/g;
+const clauseHeading=/^\s*(?:clausula\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)|(\d+(?:\.\d+)*)(?=[.)-](?!\d)|\s+[–—-]))/;
+const sentences=new Intl.Segmenter('pt-BR',{granularity:'sentence'});
+const months='janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
+const datePattern=new RegExp(String.raw`\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})([/.-])(\d{1,2})\5(\d{4})|(\d{1,2})(?:[º°]|o)?\s+de\s+(${months.join('|')})(?:\s+de|\s*,)?\s+(\d{4}))\b`,'g');
+const sections=text=>text.split(/\n\s*\n/).flatMap(paragraph=>[...sentences.segment(paragraph)].map(({segment})=>segment.trim()).filter(Boolean));
+function datesIn(text){
+  return [...norm(text).matchAll(datePattern)].flatMap(m=>{
+    const year=m[1]||m[7]||m[10], month=m[2]||m[6]||months.indexOf(m[9])+1, day=m[3]||m[4]||m[8];
+    const iso=[year,String(month).padStart(2,'0'),day.padStart(2,'0')].join('-');
+    const parsed=new Date(iso+'T00:00:00Z');
+    return !Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===iso?[iso]:[];
+  });
+}
+function clauseNumber(cl){
+  const heading=norm(/^Trecho \d+$/.test(cl.title)?cl.text:cl.title).match(clauseHeading);
+  return heading&&(heading[1]||heading[2]);
+}
+function clauseLabel(cl){
+  const number=clauseNumber(cl);
+  return number?'Cláusula '+number:cl.title;
+}
+function source(c,cl,alert){
+  return button(icon('file')+' Fonte: '+esc(clauseLabel(cl)+' · '+c.code)+' '+icon('arrow'),alert?'alert':'source','source-link',`data-id="${esc(alert?.id||c.id)}" data-clause="${esc(cl.id)}"`);
+}
+function excerpt(c,cl,quotes,alert){
+  return `<blockquote><strong>${esc(clauseLabel(cl))}</strong>${quotes.map(text=>`<p>${esc(text)}</p>`).join('')}${source(c,cl,alert)}</blockquote>`;
+}
+function timelineAnswer(c,clauses){
+  const events=[...(c.timeline||[])].sort((a,b)=>a.date.localeCompare(b.date));
+  const dated=clauses.flatMap(cl=>sections(cl.text).flatMap(text=>[...new Set(datesIn(text))].map(value=>({cl,text,value})))).sort((a,b)=>a.value.localeCompare(b.value));
+  const excerpts=dated.map(({cl,text,value})=>`<blockquote><small>${date(value)}</small><p>${esc(text)}</p>${source(c,cl)}</blockquote>`).join('');
+  const activity=events.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert&&db.alerts.some(a=>a.id===t.alert)?button('Ver alerta','alert','source-link',`data-id="${esc(t.alert)}"`):''}</div>`).join('');
+  return '<p><strong>Linha do tempo disponível</strong></p><p>Os trechos mostram o que o documento menciona em cada data. Um prazo citado não confirma que a ação foi realizada.</p><p><strong>Datas encontradas no documento</strong></p>'+
+    (excerpts||'<p>Não encontrei datas explícitas nos trechos consultados.</p>')+
+    (activity?`<p><strong>Movimentações registradas no Radar</strong></p><div class="answer-timeline">${activity}</div>`:'');
+}
+function alertAnswer(c,clauses){
+  const alerts=db.alerts.filter(a=>a.contract===c.id&&clauses.some(cl=>cl.id===a.clause));
+  if(!alerts.length)return '';
+  const blocks=alerts.map(a=>{
+    const cl=clauses.find(cl=>cl.id===a.clause);
+    return `<blockquote><strong>${esc(a.title)}</strong><p>${esc(a.description)}</p><small>${a.resolved?'Revisado':'Em aberto'} · ${esc(a.category)}</small>${source(c,cl,a)}</blockquote>`;
+  }).join('');
+  return '<p><strong>Alertas registrados no Radar</strong></p>'+blocks+'<p class="answer-note">Alertas demonstrativos; não são uma análise jurídica automática.</p>';
+}
+const changeEvidence=/\b(?:versao anterior|redacao anterior|antes (?:era|previa)|passou (?:de|a)|substitui[du]|exclui[du]|suprimid|retirad|foi (?:alterad|incluid|acrescentad))/;
+const riskEvidence=/\b(?:multas?|penalidad\w*|sanc(?:ao|oes)|indeniz\w*|juros|perda|inadimplemento|descumprimento|sem (?:limite|autorizacao)|a seu exclusivo criterio)\b/;
+const partyEvidence=/\b(?:contratante|contratad[oa]|fornecedor[ae]?s?|comprador[ae]?s?|vendedor[ae]?s?|locador[ae]?s?|locatari[oa]s?|notificad[oa]|notificante|beneficiari[oa]|partes|cnpj|cpf)\b/;
+const partyIdentity=/\b(?:cnpj|cpf|(?:a |o )?seguir denominad\w+|doravante denominad\w+|(?:contratante|contratad[oa]|fornecedor[ae]?|notificante|notificad[oa])\s*:)/;
+const obligationEvidence=/\b(?:dever[ao]\w*|obriga(?:m-se|cao|coes)|compromet\w*|cabe [aao]|responsabil\w*|devida|fica a cargo|sera(?:o)? (?:fornecid|pag|entreg|realiz)|obrigatori\w*)/;
+function deadlineScore(text){
+  const duration=/\b(?:\d+|um|uma|dois|duas|tres|cinco|dez|quinze|trinta|sessenta|noventa)\s+(?:dias?|mes(?:es)?|anos?|horas?|semanas?)\b/.test(text);
+  const limit=/\b(?:ate|prazo|antecedencia|venc\w*|vigencia|expira\w*|validade|termino|data[- ]limite|limite de)\b/.test(text);
+  const dated=datesIn(text).length||/\b(?:dia\s+\d{1,2}|primeiro dia|ultimo dia)\b/.test(text);
+  if(limit&&(duration||dated))return 8;
+  if(duration&&/\b(?:apos|a contar|dentro de|em)\b/.test(text))return 6;
+  return 0;
+}
+function intentFor(q){
+  if(/\b(?:linha do tempo|cronologi\w*|historico|sequencia dos fatos|o que aconteceu)\b/.test(q))return 'timeline';
+  if(/\b(?:mudou|mudanca\w*|alterad\w*|alteracao\w*|excluid\w*|exclusao|diferenca\w*|versao anterior|redacao anterior|compar\w*|aditiv\w*)\b/.test(q))return 'change';
+  if(/\b(?:risco\w*|multas?|penalidad\w*|sanc(?:ao|oes)|consequencia\w*|descumpr\w*|inadimplemento|pontos? de atencao)\b/.test(q))return 'risk';
+  if(/\b(?:prazo\w*|venc\w*|vigencia|expira\w*|data[- ]limite|ate quando|quanto tempo|quantos dias|quando termina|quando .*deve)\b/.test(q))return 'deadline';
+  if(/\b(?:alerta\w*|revisao|revisad\w*)\b/.test(q))return 'review';
+  if(/\b(?:quem|partes|cnpj|cpf|signatari\w*|obrigac\w*|responsab\w*|dever\w*)\b/.test(q))return 'parties';
+  if(/\b(?:quando|em que data|em qual data)\b/.test(q))return 'eventDate';
+  return 'search';
+}
+function queryWords(q){
+  const words=q.split(/[^a-z0-9]+/).filter(w=>/[a-z]/.test(w)&&w.length>2&&!stopWords.has(w));
   const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|prazo|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']]];
   for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
-  words=[...new Set(words)];
-  const ranked=c.clauses.map(cl=>{const content=norm(cl.title+' '+cl.text);return {cl,score:words.reduce((n,w)=>n+(content.includes(w)?(norm(cl.title).includes(w)?3:1):0),0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
-  if(!ranked.length)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar um termo do texto, como “pagamento”, “rescisão” ou “dados”. Não tenho acesso a fontes externas e não posso concluir algo que o documento não informa.</p>';
-  return `<p><strong>Encontrei estes trechos relacionados à sua pergunta:</strong></p>${ranked.map(({cl})=>`<blockquote><strong>${esc(cl.title)}</strong><p>${esc(cl.text.length>1800?cl.text.slice(0,1800)+'…':cl.text)}</p>${source(c,cl.id)}</blockquote>`).join('')}<p class="answer-note">Trechos literais do documento, sem interpretação jurídica. Abra a fonte para conferir o contexto completo.</p>`;
+  return [...new Set(words)];
 }
-function source(c,clause){return button(icon('file')+' Fonte: '+esc(c.code)+' '+icon('arrow'),'source','source-link',`data-id="${esc(c.id)}" data-clause="${esc(clause)}"`);}
+function rankEvidence(clauses,words,scoreEvidence,requireTopic){
+  const terms=text=>words.filter(word=>text.includes(word)).length;
+  return clauses.flatMap(cl=>{
+    const titleHits=terms(norm(cl.title));
+    const hits=terms(norm(cl.text))+titleHits;
+    if(requireTopic&&words.length&&!hits)return [];
+    const quotes=sections(cl.text).map(text=>{
+      const plain=norm(text), evidence=scoreEvidence(plain);
+      const topic=terms(plain);
+      return {text,topic,score:evidence?evidence+topic*3+titleHits:0};
+    }).filter(q=>q.score).sort((a,b)=>b.score-a.score);
+    const relevant=quotes.some(q=>q.topic)?quotes.filter(q=>q.topic):quotes;
+    return relevant.length?[{cl,quotes:relevant.slice(0,2).map(q=>q.text),score:relevant[0].score}]:[];
+  }).sort((a,b)=>b.score-a.score).slice(0,3);
+}
+function answer(question,c){
+  const q=norm(question),intent=intentFor(q);
+  const refs=[...q.matchAll(clauseReference)].map(m=>m[1]||m[2]);
+  const clauses=refs.length?c.clauses.filter(cl=>refs.includes(clauseNumber(cl))):c.clauses;
+  if(refs.length&&!clauses.length)return '<p>Não encontrei a cláusula '+esc(refs.join(', '))+' no documento selecionado. Confira a numeração ou indique o assunto da cláusula.</p>';
+  if(intent==='timeline')return timelineAnswer(c,clauses);
+  if(intent==='review')return alertAnswer(c,clauses)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>';
+  const words=queryWords(q.replace(clauseReference,''));
+  const note='<p class="answer-note">Confira o texto completo na fonte. Esta resposta não é um parecer jurídico.</p>';
+  const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(c,cl,quotes)).join('');
+  if(intent==='change'){
+    const matches=rankEvidence(clauses,words,text=>changeEvidence.test(text)?8:0,!refs.length);
+    return (matches.length
+      ? '<p><strong>O que o documento informa sobre a mudança</strong></p><p>O texto registra a mudança abaixo. O Radar não tem outra versão para conferir o que mudou de forma independente.</p>'+renderRanked(matches.map(({cl})=>({cl,quotes:[cl.text]})))
+      : '<p><strong>Não há outra versão para comparar</strong></p><p>Não encontrei uma descrição da mudança nos trechos consultados. '+(refs.length?'Veja o que o documento selecionado diz:':'Selecione a cláusula ou mencione o assunto para localizar a redação.')+'</p>'+(refs.length?clauses.map(cl=>excerpt(c,cl,[cl.text])).join(''):'')
+    )+note;
+  }
+  const identityQuestion=/\b(?:quem (?:sao|e) (?:as partes|[ao] (?:contratante|contratad[oa]|fornecedor[ae]?))|quais (?:sao )?as partes|cnpj|cpf|signatari\w*)\b/.test(q);
+  const intents={
+    deadline:['Prazo indicado no documento','Não encontrei um prazo explícito para esse assunto nos trechos consultados.',deadlineScore],
+    risk:['Consequências e condições previstas no texto','Não encontrei uma consequência expressa para essa pergunta. Isso não significa que não haja risco.',text=>riskEvidence.test(text)?8:0],
+    parties:['Partes e obrigações mencionadas no texto','Não encontrei um trecho que identifique as partes ou atribua essa obrigação.',text=>identityQuestion?(partyIdentity.test(text)?10:0):obligationEvidence.test(text)?(partyEvidence.test(text)?10:5):0],
+    eventDate:['Data mencionada no documento','Não encontrei uma data explícita para esse assunto nos trechos consultados.',text=>datesIn(text).length?8:0],
+  };
+  if(intents[intent]){
+    const [title,missing,score]=intents[intent];
+    const ranked=rankEvidence(clauses,words,score,!refs.length&&!identityQuestion);
+    const alerts=intent==='risk'&&!words.length?alertAnswer(c,clauses):'';
+    return (ranked.length?'<p><strong>'+title+'</strong></p>'+renderRanked(intent==='eventDate'?ranked.slice(0,1):ranked):'<p>'+missing+'</p>')+alerts+note;
+  }
+  const ranked=clauses.map(cl=>{
+    const title=norm(cl.title),text=norm(cl.text);
+    return {cl,score:words.reduce((n,w)=>n+(title.includes(w)?3:text.includes(w)?1:0),0)};
+  }).filter(r=>r.score||refs.length).sort((a,b)=>b.score-a.score).slice(0,3);
+  if(!ranked.length)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar uma cláusula ou um termo do texto, como “pagamento”, “rescisão” ou “dados”.</p>';
+  return '<p><strong>Trechos relacionados à sua pergunta</strong></p>'+ranked.map(({cl})=>excerpt(c,cl,[cl.text.length>1800?cl.text.slice(0,1800)+'…':cl.text])).join('')+note;
+}
 function ask(q){q=q.trim();if(!q)return;const c=getContract(ui.contract);ui.chat.push({role:'user',text:q},{role:'assistant',html:answer(q,c)});render();requestAnimationFrame(()=>{const el=document.getElementById('chat-messages');el.scrollTop=el.scrollHeight;document.getElementById('question').focus();});}
 function download(content,name,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
@@ -168,7 +276,7 @@ document.addEventListener('click',event=>{
   else if(action==='category'){nav('alerts');ui.category=el.dataset.category;render();}
   else if(action==='category-filter'){ui.category=el.dataset.category;render();}
   else if(action==='contract'){openDrawer('document',id);}
-  else if(action==='alert'||action==='focus-alert'){const a=db.alerts.find(a=>a.id===id);openDrawer('document',a.contract,a.clause);}
+  else if(action==='alert'||action==='focus-alert'){const a=db.alerts.find(a=>a.id===id);openDrawer('document',a.contract,a.clause,a.id);}
   else if(action==='source'){openDrawer('document',id,el.dataset.clause);}
   else if(action==='close'){closeDrawer();}
   else if(action==='backdrop'&&event.target===el){closeDrawer();}
