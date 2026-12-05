@@ -40,11 +40,20 @@ test('when-to-pay question retrieves payment terms rather than timeline',()=>{
 });
 test('signature and receipt date questions include recorded events',()=>{
   const c=seed().contracts[0];
-  for(const question of ['Quando o contrato foi assinado?','Quando o documento foi recebido?']){
-    const html=answer(question,c);assert.match(html,/Linha do tempo disponível/);
-    assert.match(html,/Assinatura do contrato/);assert.match(html,/15 de jan/);
-    assert.match(html,/Documento recebido para revisão/);assert.match(html,/24 de nov/);
+  for(const [question,title,day] of [['Quando o contrato foi assinado?','Assinatura do contrato','15 de jan'],['Quando o documento foi recebido?','Documento recebido para revisão','24 de nov']]){
+    const html=answer(question,c);assert.match(html,/Movimentações registradas relacionadas/);
+    assert.ok(html.includes(title));assert.ok(html.includes(day));
   }
+});
+test('signature questions retain source clauses and dates written in words',()=>{
+  const c={id:'x',code:'X',imported:true,timeline:[{date:'2026-12-05',title:'Documento importado',text:'Adicionado à carteira.'}],clauses:[
+    {id:'aditivo',title:'Aditivo',text:'Um aditivo assinado é necessário para alterar o escopo.'},
+    {id:'assinatura',title:'Assinatura',text:'O contrato foi assinado em 15 de janeiro de 2026.'}
+  ]};
+  assert.match(answer('Quando um aditivo assinado é necessário?',c),/data-clause="aditivo"/);
+  const html=answer('Quando o contrato foi assinado?',c);
+  assert.match(html,/15 de janeiro de 2026/);assert.match(html,/data-clause="assinatura"/);
+  assert.ok(!html.includes('Linha do tempo disponível'));
 });
 test('a stale tab cannot overwrite a newer stored portfolio',()=>{
   let stored=null;const storage={getItem:()=>stored,setItem:(_key,value)=>stored=value};
