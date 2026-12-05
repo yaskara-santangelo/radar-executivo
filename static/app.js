@@ -171,7 +171,7 @@ function contractsPage(){
 }
 function clientsPage(){const clients=db.clients.filter(c=>norm(c.name+' '+c.sector).includes(norm(ui.query)));return heading('SEUS RELACIONAMENTOS','Clientes','Uma carteira organizada começa por quem está do outro lado.',button(icon('plus')+' Novo contrato','import','btn primary'))+`<div class="toolbar">${searchField('Buscar cliente')}<span class="result-count">${plural(clients.length,'cliente')}</span></div><div class="clients-grid">${clients.map(cl=>{const contracts=db.contracts.filter(c=>c.client===cl.id),alerts=activeAlerts().filter(a=>contracts.some(c=>c.id===a.contract)),clientTotal=sumAmounts(contracts);return `<button class="panel client-card" data-action="client" data-id="${esc(cl.id)}"><div>${avatar(cl)}${icon('arrow')}</div><h2>${esc(cl.name)}</h2><p>${esc(cl.sector)}</p><dl><div><dt>Contratos</dt><dd>${contracts.length}</dd></div><div><dt>Alertas abertos</dt><dd>${alerts.length}</dd></div></dl><div class="client-card-footer"><span>Valor mensal informado</span><strong>${money(clientTotal)}</strong></div></button>`;}).join('')||empty('Nenhum cliente encontrado','Tente outro nome ou segmento.')}</div>`;}
 function alertsPage(){const baseAlerts=db.alerts.filter(a=>(ui.alertStatus==='Todos'||(ui.alertStatus==='Revisados'?a.resolved:!a.resolved))&&(ui.severity==='Todas'||a.severity===ui.severity)&&norm(a.title+' '+getContract(a.contract).title+' '+getClient(getContract(a.contract).client).name).includes(norm(ui.query)));const alerts=sortAlerts(baseAlerts.filter(a=>ui.category==='Todas'||a.category===ui.category));return heading('ATENÇÃO AOS DETALHES','Alertas de revisão','Cada alerta leva você ao trecho exato que precisa de atenção.')+`<div class="category-tabs" role="group" aria-label="Tipo de revisão">${['Todas',...categories].map(c=>button((c==='Todas'?'Todos os tipos':c)+` <span>${baseAlerts.filter(a=>c==='Todas'||a.category===c).length}</span>`,'category-filter',`category-tab ${ui.category===c?'selected':''}`,`data-category="${c}" aria-pressed="${ui.category===c}"`)).join('')}</div><div class="toolbar">${searchField('Buscar ocorrência, contrato ou cliente')}<label class="filter-label">Prioridade<select id="severity-filter">${options(['Todas','Alta','Média','Baixa'],ui.severity)}</select></label><label class="filter-label">Situação<select id="alert-status">${options(['Abertos','Revisados','Todos'],ui.alertStatus)}</select></label><span class="result-count">${plural(alerts.length,'ocorrência')}</span></div><section class="panel">${alertTable(alerts)}</section><p class="footnote">${icon('info')} Os alertas iniciais são exemplos fictícios, não uma análise jurídica automatizada.</p>`;}
-function assistantPage(){const selected=getContract(ui.contract)||db.contracts[0];ui.contract=selected.id;return heading('LEITURA COM CONTEXTO','Assistente documental','Do trecho à resposta. Da primeira versão à linha do tempo.',button(icon('upload')+' Importar documento','import','btn'))+`<div class="assistant-layout"><aside class="panel context-panel"><div class="panel-heading"><h2>Documento em contexto</h2></div><div class="context-inner"><label class="field">Selecione um contrato<select id="chat-contract">${db.contracts.map(c=>`<option value="${esc(c.id)}" ${c.id===selected.id?'selected':''}>${esc(c.code+' · '+c.title)}</option>`).join('')}</select></label><span class="file-box large">${icon('file')}</span><h3>${esc(selected.title)}</h3><p>${esc(getClient(selected.client).name)}</p>${badge(selected.code,'slate')}<dl><div><dt>Trechos disponíveis</dt><dd>${selected.clauses.length}</dd></div><div><dt>Alertas abertos</dt><dd>${contractAlerts(selected.id).length}</dd></div></dl>${button('Abrir documento '+icon('external'),'contract','btn full',`data-id="${esc(selected.id)}"`)}<div class="local-info">${icon('info')}<p><strong>Como funciona</strong>Busca local por palavras e temas no documento selecionado. Mostra os trechos encontrados, sem gerar parecer jurídico ou usar IA externa.</p></div></div></aside><section class="panel chat-panel"><div class="chat-top"><span class="assistant-mark">${icon('spark')}</span><div><strong>Assistente Radar</strong><small><i class="status-dot green"></i> Leitura local do documento</small></div>${button('Limpar conversa','clear-chat','text-btn')}</div><div class="chat-messages" id="chat-messages" aria-live="polite">${ui.chat.length?ui.chat.map(m=>`<div class="message ${m.role}">${m.role==='assistant'?`<span class="message-avatar">${icon('spark')}</span>`:''}<div class="message-content">${m.html||`<p>${esc(m.text)}</p>`}</div>${m.role==='user'?'<span class="avatar small blue">YS</span>':''}</div>`).join(''):`<div class="chat-welcome"><span class="welcome-icon">${icon('spark')}</span><h2>O que vamos esclarecer?</h2><p>Faça uma pergunta sobre <strong>${esc(selected.title)}</strong> ou explore uma das sugestões abaixo.</p><div class="suggestions">${[['Qual é o valor e a condição de pagamento?','file'],['Quais pontos precisam de revisão?','bell'],['Mostre a linha do tempo do problema','clock']].map(([q,i])=>button(icon(i)+esc(q)+icon('arrow'),'suggestion','suggestion',`data-question="${esc(q)}"`)).join('')}</div></div>`}</div><form id="chat-form" class="chat-form"><label class="sr-only" for="question">Sua pergunta sobre o documento</label><textarea id="question" name="question" placeholder="Pergunte sobre o contrato selecionado..." rows="2" maxlength="1000" required></textarea><button class="send-button" type="submit" aria-label="Enviar pergunta">${icon('arrow')}</button></form><p class="chat-disclaimer">Respostas por extração de trechos. Confirme o contexto antes de decidir.</p></section></div>`;}
+function assistantPage(){const selected=getContract(ui.contract)||db.contracts[0];ui.contract=selected.id;return heading('LEITURA COM CONTEXTO','Assistente documental','Consulte contratos e cartas, confira as fontes e organize os fatos por data.',button(icon('upload')+' Importar documento','import','btn'))+`<div class="assistant-layout"><aside class="panel context-panel"><div class="panel-heading"><h2>Documento em contexto</h2></div><div class="context-inner"><label class="field">Selecione um documento<select id="chat-contract">${db.contracts.map(c=>`<option value="${esc(c.id)}" ${c.id===selected.id?'selected':''}>${esc(c.code+' · '+c.title)}</option>`).join('')}</select></label><span class="file-box large">${icon('file')}</span><h3>${esc(selected.title)}</h3><p>${esc(getClient(selected.client).name)}</p>${badge(selected.code,'slate')}<dl><div><dt>Trechos disponíveis</dt><dd>${selected.clauses.length}</dd></div><div><dt>Alertas abertos</dt><dd>${contractAlerts(selected.id).length}</dd></div></dl>${button('Abrir documento '+icon('external'),'contract','btn full',`data-id="${esc(selected.id)}"`)}<div class="local-info">${icon('info')}<p><strong>Como funciona</strong>Busca local por palavras e temas no documento selecionado. Mostra os trechos encontrados, sem gerar parecer jurídico ou usar IA externa.</p></div></div></aside><section class="panel chat-panel"><div class="chat-top"><span class="assistant-mark">${icon('spark')}</span><div><strong>Assistente Radar</strong><small><i class="status-dot green"></i> Leitura local do documento</small></div>${button('Limpar conversa','clear-chat','text-btn')}</div><div class="chat-messages" id="chat-messages" aria-live="polite">${ui.chat.length?ui.chat.map(m=>`<div class="message ${m.role}">${m.role==='assistant'?`<span class="message-avatar">${icon('spark')}</span>`:''}<div class="message-content">${m.html||`<p>${esc(m.text)}</p>`}</div>${m.role==='user'?'<span class="avatar small blue">YS</span>':''}</div>`).join(''):`<div class="chat-welcome"><span class="welcome-icon">${icon('spark')}</span><h2>O que vamos esclarecer?</h2><p>Faça uma pergunta sobre <strong>${esc(selected.title)}</strong> ou explore uma das sugestões abaixo.</p><div class="suggestions">${[['Qual é o valor e a condição de pagamento?','file'],['Quais pontos precisam de revisão?','bell'],['Mostre a linha do tempo do problema','clock']].map(([q,i])=>button(icon(i)+esc(q)+icon('arrow'),'suggestion','suggestion',`data-question="${esc(q)}"`)).join('')}</div></div>`}</div><form id="chat-form" class="chat-form"><label class="sr-only" for="question">Sua pergunta sobre o documento</label><textarea id="question" name="question" placeholder="Pergunte sobre o documento selecionado..." rows="2" maxlength="1000" required></textarea><button class="send-button" type="submit" aria-label="Enviar pergunta">${icon('arrow')}</button></form><p class="chat-disclaimer">Respostas por extração de trechos. Confirme o contexto antes de decidir.</p></section></div>`;}
 
 function openDrawer(type,id,clause,alert){if(!ui.drawer)returnFocus=document.activeElement;ui.drawer=type;if(id)ui.drawerContract=id;ui.clause=clause||null;ui.drawerAlert=alert||null;renderOverlay();}
 function closeDrawer(){ui.drawer=null;document.getElementById('overlay').innerHTML='';document.getElementById('app').inert=false;document.body.classList.remove('modal-open');(returnFocus?.isConnected?returnFocus:document.getElementById('main')).focus();}
@@ -180,9 +180,9 @@ function selectReview(related,clause,id){
   return related.find(a=>a.clause===clause&&!a.resolved)||related.find(a=>a.clause===clause);
 }
 function reviewClause(cl,related,focused,selected){
-  const status=cl.removedAt?'Excluída em '+date(cl.removedAt):focused?selected?.change||'Trecho do documento':null;
+  const status=cl.removedAt?'Excluída em '+date(cl.removedAt):focused?selected?.change:null;
   return `<section id="clause-${esc(cl.id)}"${focused?' tabindex="-1"':''} class="clause ${focused?'highlighted':''}">
-    <div class="clause-heading"><h4${focused&&selected?' tabindex="-1"':''}>${esc(cl.title)}</h4>${status?badge(status,'amber'):''}</div>
+    <div class="clause-heading"><h4${focused&&selected?' tabindex="-1"':''}>${esc(cl.title)}</h4>${focused?badge(selected?'Trecho do alerta':'Trecho citado','slate'):''}${status?badge(status,'amber'):''}</div>
     <p>${esc(cl.text)}</p>
     ${cl.previousVersion?`<div class="clause-previous"><strong>Versão anterior:</strong> ${esc(cl.previousVersion)}</div>`:''}
     ${focused&&selected?button('Ver detalhes da revisão '+icon('down'),'review-details','text-btn document-jump'):''}
@@ -213,7 +213,7 @@ function importReminderDetails(contract,clientName){
 function renderOverlay(){
   let html='';
   if(ui.drawer==='document'){
-    const c=getContract(ui.drawerContract),client=getClient(c.client),related=db.alerts.filter(a=>a.contract===c.id),selected=selectReview(related,ui.clause,ui.drawerAlert);
+    const c=getContract(ui.drawerContract),client=getClient(c.client),related=db.alerts.filter(a=>a.contract===c.id),selected=ui.drawerAlert?selectReview(related,ui.clause,ui.drawerAlert):null;
     html=`<div class="drawer-header"><div><p class="eyebrow">${esc(c.code)} · ${esc(client.name)}</p><h2 id="dialog-title">${esc(c.title)}</h2>
       ${ui.drawerAlert?`<div class="review-destinations">${button('Cliente: '+esc(client.name)+icon('arrow'),'client','text-btn',`data-id="${esc(client.id)}"`)}${button('Ver ficha do contrato '+icon('arrow'),'alert-contract','text-btn',`data-id="${esc(c.id)}"`)}</div>`:''}</div>${button(icon('close'),'close','icon-btn','aria-label="Fechar documento"')}</div><div class="document-toolbar">${badge(c.imported?'Documento importado':'Documento demonstrativo','slate')}<div>${button(icon('download')+' Baixar texto','download','text-btn')}${button(icon('spark')+' Perguntar','drawer-ask','btn primary')}</div></div><div class="document-body"><div class="document-pages"><div class="document-page"><p class="document-kicker">${c.imported?'DOCUMENTO IMPORTADO':'MINUTA DEMONSTRATIVA · NÃO É UM DOCUMENTO JURÍDICO REAL'}</p><h3>${esc(c.title)}</h3><p class="document-client">${esc(client.name)}</p>${c.clauses.map(cl=>reviewClause(cl,related,ui.clause===cl.id,selected)).join('')}</div></div><aside class="review-sidebar">${selected?`<div class="review-box" id="review-details" tabindex="-1">${button('Voltar ao trecho','review-clause','text-btn document-jump')}<p class="eyebrow">PONTO DE ATENÇÃO</p>${severity(selected)}<h3>${esc(selected.title)}</h3>${badge(selected.category,selected.category==='Legislação'?'blue':'purple')}<p>${esc(selected.description)}</p><div class="suggestion-box"><strong>${esc(selected.change)}</strong><p>${esc(selected.suggestion)}</p>${selected.intake?importReminderDetails(c,client.name):''}</div><small class="muted">${selected.intake?'Lembrete de importação. Não é uma análise jurídica.':'Exemplo de revisão. Validação jurídica necessária.'}</small>${button(icon(selected.resolved?'clock':'check')+(selected.resolved?' Reabrir revisão':' Marcar como revisado'),'resolve',`btn full ${selected.resolved?'':'primary'}`,`data-id="${esc(selected.id)}"`)}<span class="review-state">${selected.resolved?'Revisado em '+date(selected.resolvedAt):'Identificado em '+date(selected.date)}</span></div>`:`<div class="review-box"><h3>${c.imported?'Documento disponível para consulta':'Visão do documento'}</h3><p>${c.imported?'A importação não realiza análise jurídica. Para conferir os dados, abra o lembrete no trecho correspondente.':'Selecione um alerta no documento para ver o contexto e a sugestão de revisão.'}</p></div>`}<div class="timeline"><h3>${icon('clock')} Linha do tempo</h3>${[...c.timeline].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="timeline-event"><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p>${t.alert?button('Ver trecho '+icon('arrow'),'focus-alert','text-btn',`data-id="${esc(t.alert)}"`):''}</div>`).join('')}</div></aside></div>`;
   }else if(ui.drawer==='import'){
@@ -236,32 +236,245 @@ function renderOverlay(){
 function clauseContext(cl){return cl.previousVersion?`${cl.text}\n\nVersão anterior: ${cl.previousVersion}`:cl.text;}
 function contractText(c){return c.title+'\n\n'+c.clauses.map(cl=>cl.title+'\n'+clauseContext(cl)).join('\n\n');}
 
-const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao uma mostre fale pode preciso quero saber contrato documento carta favor explique todos todas'.split(' '));
-function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
-  const q=norm(question);
-  if(/linha do tempo|cronolog|historico|acontec/.test(q)){
-    const events=[...c.timeline].sort((a,b)=>a.date.localeCompare(b.date));
-    const matches=[];const expression=/\b(\d{2})\/(\d{2})\/(\d{4})\b/g;
-    c.clauses.forEach(cl=>{const text=clauseContext(cl);for(const m of text.matchAll(expression)){const value=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(value+'T12:00:00');if(!Number.isNaN(+d)&&d.toISOString().slice(0,10)===value)matches.push({date:value,text:text.slice(Math.max(0,m.index-70),Math.min(text.length,m.index+180)),clause:cl.id});}});
-    const unique=matches.filter((m,i)=>matches.findIndex(x=>x.date===m.date&&x.clause===m.clause)===i).sort((a,b)=>a.date.localeCompare(b.date));
-    return `<p><strong>Linha do tempo disponível</strong></p><p>Separei movimentações registradas de datas citadas no texto. Não infiro eventos que o documento não confirma.</p><div class="answer-timeline">${events.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p></div>`).join('')}</div>${unique.length?`<p><strong>Datas encontradas no documento</strong></p>${unique.slice(0,12).map(m=>`<blockquote><small>${date(m.date)}</small><p>${esc(m.text)}</p>${source(c,m.clause)}</blockquote>`).join('')}`:'<p>Não encontrei outras datas explícitas no formato dia/mês/ano.</p>'}`;
-  }
-  let alertHtml='';
-  if(/revis|problema|risco|alerta|atencao|alterad|excluid/.test(q)&&!c.imported){alertHtml=`<p><strong>Pontos registrados para este contrato</strong></p>${alerts.length?alerts.map(a=>`<blockquote><strong>${esc(a.title)}</strong><p>${esc(a.description)}</p><small>${a.resolved?'Revisado':'Em aberto'} · ${esc(a.category)}</small>${button('Abrir trecho '+icon('arrow'),'alert','source-link',`data-id="${esc(a.id)}"`)}</blockquote>`).join(''):'<p>Não há alertas registrados. Isso não confirma ausência de riscos ou conformidade jurídica.</p>'}<p class="answer-note">Ocorrências demonstrativas; não representam uma análise jurídica automática.</p>`;}
-  const pendingReminder=c.imported&&/\b(?:alertas?|pontos (?:precisam )?de revisao|lembretes? de importacao)\b/.test(q)&&alerts.find(a=>a.intake&&!a.resolved);
-  const reminderNote=pendingReminder?`<p class="answer-note">Lembrete de importação pendente: ${button(esc(pendingReminder.title),'alert','source-link',`data-id="${esc(pendingReminder.id)}"`)}. Não é uma análise jurídica.</p>`:'';
-  let words=q.split(/[^a-z0-9]+/).filter(w=>w.length>2&&!stopWords.has(w));
-  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|prazo|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']], [/assin/,['assin']], [/receb/,['receb']], [/import/,['import']], [/revis/,['revis']], [/exclu/,['exclu']], [/alter/,['alter']], [/envi/,['envi']], [/notific/,['notific']]];
-  for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
-  words=[...new Set(words)];
-  const ranked=c.clauses.map(cl=>{const text=clauseContext(cl),content=norm(cl.title+' '+text);return {cl,text,score:words.reduce((n,w)=>n+(content.includes(w)?(norm(cl.title).includes(w)?3:1):0),0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
-  // Search recorded events as a separate source instead of diverting date questions
-  // away from clauses. Dates written in words remain available in the original text.
-  const recorded=(c.timeline||[]).filter(t=>words.some(w=>norm(t.title+' '+t.text).includes(w))).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,6);
-  if(!ranked.length&&!recorded.length&&!alertHtml)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar um termo do texto, como “pagamento”, “rescisão” ou “dados”. Não tenho acesso a fontes externas e não posso concluir algo que o documento não informa.</p>'+reminderNote;
-  return `${alertHtml}${ranked.length?`<p><strong>Encontrei estes trechos relacionados à sua pergunta:</strong></p>${ranked.map(({cl,text})=>`<blockquote><strong>${esc(cl.title)}</strong><p>${esc(text)}</p>${source(c,cl.id)}</blockquote>`).join('')}`:''}${recorded.length?`<p><strong>Movimentações registradas relacionadas</strong></p><p>Registros da carteira, separados do texto do documento.</p><div class="answer-timeline">${recorded.map(t=>`<div><small>${date(t.date)}</small><strong>${esc(t.title)}</strong><p>${esc(t.text)}</p></div>`).join('')}</div>`:''}<p class="answer-note">Trechos e registros literais, sem interpretação jurídica. Abra a fonte dos trechos para conferir o contexto completo.</p>${reminderNote}`;
+const stopWords=new Set('a o as os de da do das dos um uma uns umas e em no na nos nas por para com que qual quais como quando onde quanto sobre este esse esta essa eu me ao aos se ou tem ser foi sao mostre fale pode preciso quero saber contrato documento carta favor explique todos todas quem mudou clausula prazo prazos vence vencimento risco riscos partes obrigacao obrigacoes multa multas penalidade penalidades sancao sancoes consequencia consequencias data termina alteracao mudanca anterior versao deve dias previstos previstas envolvidas aplicavel aplicaveis'.split(' '));
+const clauseReference=/\bclausulas?\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)(?!\d|\.\d)|(?<![\w.])(\d+(?:\.\d+)*)[ªº]?\s+clausula\b/g;
+const clauseHeading=/^\s*(?:clausula\s*(?:(?:n[º°o.]|numero)\s*)?(\d+(?:\.\d+)*)|(\d+(?:\.\d+)*)(?=[.)-](?!\d)|\s+[–—-]))/;
+const sectionPrefix=/^(?:(?:anexos?|apendice|adendo|secao|capitulo|titulo)\b(?:[ \t]+(?:[ivxlcdm]+|\d+(?:\.\d+)*|[a-z])\b|[ \t]*(?=[.:–—-]|$))|parte\b(?:[ \t]+(?:[ivxlcdm]+|\d+)\b|(?:[ \t]+[a-z])?[ \t]*(?=[.:–—-]|$)))/;
+const sentenceVerb=/\b(?:deve(?:m|ra|rao|ria|riam)?|sera(?:o)?|fica(?:m|ra|rao)?|pod(?:e|em|era|erao)|ocorre(?:m|ra|rao)|foi|foram|sao|consta(?:m)?|estabelece(?:m)?|aplica(?:m)?-se)\b/;
+const sentences=new Intl.Segmenter('pt-BR',{granularity:'sentence'});
+const months='janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
+const datePattern=new RegExp(String.raw`\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})([/.-])(\d{1,2})\5(\d{4})|(\d{1,2})(?:[º°]|o)?\s+de\s+(${months.join('|')})(?:\s+de|\s*,)?\s+(\d{4}))\b`,'g');
+const sections=text=>text.split(/\n\s*\n/).flatMap(paragraph=>[...sentences.segment(paragraph)].map(({segment})=>segment.trim()).filter(Boolean));
+function dateMentions(text){
+  return [...norm(text).matchAll(datePattern)].flatMap(m=>{
+    const year=m[1]||m[7]||m[10], month=m[2]||m[6]||months.indexOf(m[9])+1, day=m[3]||m[4]||m[8];
+    const iso=[year,String(month).padStart(2,'0'),day.padStart(2,'0')].join('-');
+    const parsed=new Date(iso+'T00:00:00Z');
+    return !Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===iso?[{value:iso,start:m.index,end:m.index+m[0].length}]:[];
+  });
 }
-function source(c,clause){return button(icon('file')+' Fonte: '+esc(c.code)+' '+icon('arrow'),'source','source-link',`data-id="${esc(c.id)}" data-clause="${esc(clause)}"`);}
+const datesIn=text=>dateMentions(text).map(mention=>mention.value);
+function isSectionHeading(line){
+  const text=norm(line.trim());
+  return text.length<=100&&sectionPrefix.test(text)&&!sentenceVerb.test(text)&&!text.match(datePattern);
+}
+function sectionParts(text){
+  const lines=text.split('\n');
+  const parts=[];
+  let start=0;
+  for(let i=1;i<lines.length;i++){
+    if(!isSectionHeading(lines[i]))continue;
+    parts.push(lines.slice(start,i).join('\n'));
+    start=i;
+  }
+  parts.push(lines.slice(start).join('\n'));
+  return parts;
+}
+function clauseNumber(cl){
+  const heading=norm(/^Trecho \d+$/.test(cl.title)?cl.text:cl.title).match(clauseHeading);
+  return cl.number??(heading&&(heading[1]||heading[2]));
+}
+function documentClauses(c){
+  if(!c.imported)return c.clauses;
+  let number=null;
+  return c.clauses.flatMap(cl=>sectionParts(cl.text).map(text=>{
+    const part={...cl,text};
+    number=isSectionHeading(text.trimStart().split('\n',1)[0])?null:clauseNumber(part)||number;
+    return number?{...part,number}:part;
+  }));
+}
+function clauseLabel(cl){
+  const number=clauseNumber(cl);
+  return number?'Cláusula '+number:cl.title;
+}
+function source(c,cl,alert){
+  return button(icon('file')+' Fonte: '+esc(clauseLabel(cl)+' · '+c.code)+' '+icon('arrow'),alert?'alert':'source','source-link',`data-id="${esc(alert?.id||c.id)}" data-clause="${esc(cl.id)}"`);
+}
+function clauseStatus(cl,alerts){
+  const markedAs=change=>alerts.some(a=>a.clause===cl.id&&a.change===change);
+  if(cl.removedAt||markedAs('Cláusula excluída'))return '<p><strong>Cláusula excluída.</strong> O trecho é da redação anterior.</p>';
+  if(cl.previousVersion||markedAs('Cláusula alterada'))return '<p><strong>Cláusula alterada.</strong></p>';
+  return '';
+}
+function excerpt(cl,quotes,alerts,cite){
+  return `<blockquote><strong>${esc(clauseLabel(cl))}</strong>${clauseStatus(cl,alerts)}${quotes.map(text=>`<p>${esc(text)}</p>`).join('')}${cite(cl)}</blockquote>`;
+}
+const timelineTitle=title=>title==='Carta importado'?'Carta importada':title;
+function recordedActivity(events,title){
+  if(!events.length)return '';
+  const activity=[...events].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>`<div><small>${date(t.date)}</small><strong>${esc(timelineTitle(t.title))}</strong><p>${esc(t.text)}</p>${t.alert&&db.alerts.some(a=>a.id===t.alert)?button('Ver alerta','alert','source-link',`data-id="${esc(t.alert)}"`):''}</div>`).join('');
+  return `<p><strong>${title}</strong></p><div class="answer-timeline">${activity}</div>`;
+}
+function timelineAnswer(c,clauses,alerts,cite){
+  const dated=clauses.flatMap(cl=>[
+    ...sections(cl.text),
+    ...sections(cl.previousVersion||'').map(text=>'Versão anterior: '+text),
+  ].flatMap(text=>[...new Set(datesIn(text))].map(value=>({cl,text,value})))).sort((a,b)=>a.value.localeCompare(b.value));
+  const excerpts=dated.map(({cl,text,value})=>`<blockquote><small>${date(value)}</small>${clauseStatus(cl,alerts)}<p>${esc(text)}</p>${cite(cl)}</blockquote>`).join('');
+  return '<p><strong>Linha do tempo disponível</strong></p><p>Os trechos mostram o que o documento menciona em cada data. Um prazo citado não confirma que a ação foi realizada.</p><p><strong>Datas encontradas no documento</strong></p>'+
+    (excerpts||'<p>Não encontrei datas explícitas nos trechos consultados.</p>')+
+    recordedActivity(c.timeline||[],'Movimentações registradas no Radar');
+}
+function alertAnswer(c,clauses,alerts){
+  alerts=alerts.filter(a=>!a.intake&&clauses.some(cl=>cl.id===a.clause));
+  if(!alerts.length)return '';
+  const blocks=alerts.map(a=>{
+    const cl=clauses.find(cl=>cl.id===a.clause);
+    return `<blockquote><strong>${esc(a.title)}</strong><p>${esc(a.description)}</p><small>${a.resolved?'Revisado':'Em aberto'} · ${esc(a.category)}</small>${source(c,cl,a)}</blockquote>`;
+  }).join('');
+  return '<p><strong>Alertas registrados no Radar</strong></p>'+blocks+'<p class="answer-note">Alertas demonstrativos; não são uma análise jurídica automática.</p>';
+}
+const changeEvidence=/\b(?:versao anterior|redacao anterior|antes (?:era|previa)|passou (?:de|a)|substitui[du]|exclui[du]|suprimid|retirad|foi (?:alterad|incluid|acrescentad))/;
+const riskEvidence=/\b(?:multas?|penalidad\w*|sanc(?:ao|oes)|indeniz\w*|juros|perda|inadimplemento|descumprimento|sem (?:limite|autorizacao)|a seu exclusivo criterio)\b/;
+const partyEvidence=/\b(?:contratante|contratad[oa]|fornecedor[ae]?s?|comprador[ae]?s?|vendedor[ae]?s?|locador[ae]?s?|locatari[oa]s?|notificad[oa]|notificante|beneficiari[oa]|partes|cnpj|cpf)\b/;
+const partyIdentity=/\b(?:cnpj|cpf|(?:a |o )?seguir denominad\w+|doravante denominad\w+|(?:contratante|contratad[oa]|fornecedor[ae]?|notificante|notificad[oa])\s*:)/;
+const obligationEvidence=/\b(?:dever[ao]\w*|obriga(?:m-se|cao|coes)|compromet\w*|cabe [aao]|responsabil\w*|devida|fica a cargo|sera(?:o)? (?:fornecid|pag|entreg|realiz)|obrigatori\w*)/;
+const identityScore=text=>partyIdentity.test(text)?10:0;
+const obligationScore=text=>obligationEvidence.test(text)?(partyEvidence.test(text)?10:5):0;
+const previousDeadline=/\b(?:na (?:versao|redacao) anterior|anteriormente|antes da alteracao|antes (?:era|previa)|prazo (?:anterior|revogado))\b/;
+const deadlineSections=text=>sections(text).flatMap(sentence=>previousDeadline.test(norm(sentence))
+  ?sentence.split(/;\s*|,\s*(?=(?:mas|por[eé]m|enquanto)\b)|(?=\b(?:agora|atualmente|nesta vers[aã]o|na (?:vers[aã]o|reda[cç][aã]o) (?:atual|vigente)|prazo atual|novo prazo)\b)/i).map(part=>part.trim()).filter(Boolean)
+  :[sentence]);
+function deadlineScore(text){
+  if(previousDeadline.test(text))return 0;
+  const duration=/\b(?:\d+|um|uma|dois|duas|tres|cinco|dez|quinze|trinta|sessenta|noventa)\s+(?:dias?|mes(?:es)?|anos?|horas?|semanas?)\b/.test(text);
+  const limit=/\b(?:ate|prazo|antecedencia|venc\w*|vigencia|expira\w*|validade|termino|data[- ]limite|limite de)\b/.test(text);
+  const dated=datesIn(text).length||/\b(?:dia\s+\d{1,2}|primeiro dia|ultimo dia)\b/.test(text);
+  if(limit&&(duration||dated))return 8;
+  if(duration&&/\b(?:apos|a contar|dentro de|em)\b/.test(text))return 6;
+  return 0;
+}
+const historicalEvent=/\b(assin|receb|importad|revisad|alterad|excluid|envi|notific)\w*/g;
+function historicalDateTerm(q){
+  return /\b(?:quando|em que data|em qual data)\b/.test(q)&&!/\b(?:prazo\w*|venc\w*|pagar|pagamento|multa|rescis\w*|reajust\w*|devo|devemos|deve)\b/.test(q)
+    ?[...q.matchAll(historicalEvent)][0]?.[1]:null;
+}
+function eventDateScore(text,term){
+  if(!term)return datesIn(text).length?8:0;
+  const attributed=text.split(';').some(phrase=>{
+    const events=[...phrase.matchAll(historicalEvent)];
+    return dateMentions(phrase).some(({start,end})=>{
+      const nearby=events.map(event=>{
+        const before=event.index<start;
+        const gap=before?phrase.slice(event.index+event[0].length,start):phrase.slice(end,event.index);
+        const context=gap.replace(/,\s*(?:conforme|como|segundo|de acordo com)\b[^,]*,/g,'');
+        const newEvent=before&&/\b(?:e|mas|entao)\s*,?\s*(?:foi\s+)?(?:(?:so|apenas)\s+)?(?:em|no dia)\s*$/.test(context);
+        return {term:event[1],boundaries:(context.match(/[,()]/g)||[]).length+Number(newEvent),distance:context.trim().length};
+      }).sort((a,b)=>a.boundaries-b.boundaries||a.distance-b.distance);
+      const best=nearby[0];
+      return best?.term===term&&!nearby.some(event=>event.term!==term&&event.boundaries===best.boundaries&&event.distance===best.distance);
+    });
+  });
+  return attributed?8:0;
+}
+const reviewPoints=/\bpontos? (?:de revisao|(?:que )?precisam? de revisao)\b/;
+const reviewRequest=new RegExp(String.raw`\b(?:(?:qual|quais) (?:e |sao )?)?(?:o |os )?${reviewPoints.source}`,'g');
+const factRequest=/\b(?:qual|quais|quanto|quant[oa]s|quando|como|quem|o que|em que data)\b/;
+function intentFor(q){
+  if(/\b(?:linha do tempo|cronologi\w*|historico|sequencia dos fatos|o que aconteceu)\b/.test(q))return 'timeline';
+  if(reviewPoints.test(q))return 'review';
+  if(/\bquando\b.*\b(?:necessari[oa]|obrigatori[oa]|exigid[oa])\b/.test(q))return 'search';
+  if(historicalDateTerm(q))return 'eventDate';
+  if(/\b(?:mudou|mudanca\w*|alterad\w*|alteracao\w*|excluid\w*|exclusao|diferenca\w*|versao anterior|redacao anterior|compar\w*|aditiv\w*)\b/.test(q))return 'change';
+  if(/\b(?:risco\w*|multas?|penalidad\w*|sanc(?:ao|oes)|consequencia\w*|descumpr\w*|inadimplemento|pontos? de atencao)\b/.test(q))return 'risk';
+  if(/\b(?:prazo\w*|venc\w*|vigencia|expira\w*|data[- ]limite|ate quando|quanto tempo|quantos dias|quando termina|quando .*deve)\b/.test(q))return 'deadline';
+  if(/\b(?:alerta\w*|lembretes? de importacao)\b/.test(q)||(/\b(?:revisao|revisad\w*)\b/.test(q)&&!/\b(?:preco|reajust\w*|valor)\b/.test(q)))return 'review';
+  if(/\b(?:quem|partes|cnpj|cpf|signatari\w*|obrigac\w*|responsab\w*|dever\w*)\b/.test(q))return 'parties';
+  if(/\bquando (?:eu )?(?:(?:devo|devemos|deverei|preciso|precisamos|tenho que|temos que) )?pagar\b/.test(q))return 'search';
+  if(/\b(?:quando|em que data|em qual data)\b/.test(q))return 'eventDate';
+  return 'search';
+}
+function queryWords(q){
+  const words=q.split(/[^a-z0-9]+/).filter(w=>/[a-z]/.test(w)&&w.length>2&&!stopWords.has(w));
+  const expansions=[[/valor|preco|pagamento|pagar|custo|mensal/,['valor','pagamento','mensal','remuneracao','preco']], [/rescis|cancel|multa|encerr/,['rescisao','multa','antecipada','penalidade']], [/vigen|venc|duracao/,['vigencia','prazo','vencimento','inicio']], [/dados|lgpd|privacidade|compartilha/,['dados','pessoais','compartilhar','operador']], [/objeto|resumo|trata|finalidade/,['objeto','instrumento','escopo']], [/foro|comarca/,['foro','comarca']], [/assin/,['assin']], [/receb/,['receb']], [/import/,['import']], [/revis/,['revis']], [/exclu/,['exclu']], [/alter/,['alter']], [/envi/,['envi']], [/notific/,['notific']]];
+  for(const [test,extra]of expansions)if(test.test(q))words.push(...extra);
+  return [...new Set(words)];
+}
+function rankEvidence(clauses,words,scoreEvidence,requireTopic,quoteSections=sections){
+  const terms=text=>words.filter(word=>text.includes(word)).length;
+  return clauses.flatMap(cl=>{
+    const titleHits=terms(norm(cl.title));
+    const hits=terms(norm(cl.text))+titleHits;
+    if(requireTopic&&words.length&&!hits)return [];
+    const quotes=quoteSections(cl.text).map(text=>{
+      const plain=norm(text), evidence=scoreEvidence(plain);
+      const topic=terms(plain);
+      return {text,topic,score:evidence?evidence+topic*3+titleHits:0};
+    }).filter(q=>q.score).sort((a,b)=>b.score-a.score);
+    const relevant=quotes.some(q=>q.topic)?quotes.filter(q=>q.topic):quotes;
+    return relevant.length?[{cl,quotes:relevant.slice(0,2).map(q=>q.text),score:relevant[0].score}]:[];
+  }).sort((a,b)=>b.score-a.score).slice(0,3);
+}
+function answer(question,c,alerts=db.alerts.filter(a=>a.contract===c.id)){
+  const q=norm(question).trim();
+  const refs=[...q.matchAll(clauseReference)].map(m=>m[1]||m[2]);
+  const allClauses=documentClauses(c);
+  const clauses=refs.length?allClauses.filter(cl=>refs.includes(clauseNumber(cl))):allClauses;
+  if(refs.length&&!clauses.length)return '<p>Não encontrei a cláusula '+esc(refs.join(', '))+' no documento selecionado. Confira a numeração ou indique o assunto da cláusula.</p>';
+  const fact=q.replace(reviewRequest,'');
+  const mixed=fact!==q&&factRequest.test(fact);
+  const cited=new Set();
+  const cite=cl=>{
+    cited.add(cl);
+    return source(c,cl);
+  };
+  const result=answerIntent(mixed?fact:q,c,alerts,clauses,refs,mixed,cite);
+  return result+(mixed?alertAnswer(c,refs.length?clauses:[...cited],alerts):'');
+}
+function answerIntent(q,c,alerts,clauses,refs,mixed,cite){
+  const intent=intentFor(q);
+  if(intent==='timeline')return timelineAnswer(c,clauses,alerts,cite);
+  const words=queryWords(q.replace(clauseReference,''));
+  const relatedActivity=terms=>refs.length?'':recordedActivity((c.timeline||[]).filter(t=>terms.some(term=>norm(t.title+' '+t.text).includes(term))).slice(0,6),'Movimentações registradas relacionadas');
+  if(intent==='review'&&!c.imported)return (alertAnswer(c,clauses,alerts)||'<p>Não há alertas registrados para os trechos consultados. Isso não significa que o documento esteja livre de riscos. Você pode perguntar sobre multas, prazos ou obrigações.</p>')+relatedActivity(words);
+  const openImportAlerts=intent==='review'&&c.imported?alerts.filter(a=>!a.resolved&&clauses.some(cl=>cl.id===a.clause)):null;
+  const pendingReminder=openImportAlerts?.find(a=>a.intake);
+  const importReviewNote=pendingReminder?'<p class="answer-note">Lembrete de importação pendente: '+button(esc(pendingReminder.title),'alert','source-link',`data-id="${esc(pendingReminder.id)}"`)+'. Não é uma análise jurídica.</p>'
+    :openImportAlerts?.length===0?'<p>Não há alertas em aberto'+(refs.length?' nos trechos consultados':' para este documento')+'. Isso não significa que o documento esteja livre de riscos.</p>':'';
+  const note='<p class="answer-note">Confira o texto completo na fonte. Esta resposta não é um parecer jurídico.</p>';
+  const renderRanked=ranked=>ranked.map(({cl,quotes})=>excerpt(cl,quotes,alerts,cite)).join('');
+  const renderFinding=(title,missing,ranked)=>'<p>'+(ranked.length?'<strong>'+title+'</strong>':missing)+'</p>'+renderRanked(ranked);
+  if(intent==='change'){
+    const versions=rankEvidence(clauses.filter(cl=>cl.previousVersion),words,()=>8,!refs.length,text=>[text]);
+    if(versions.length)return '<p><strong>Redação atual e versão anterior registradas</strong></p>'+renderRanked(versions.map(({cl})=>({cl,quotes:[cl.text,'Versão anterior: '+cl.previousVersion]})))+note;
+    const matches=rankEvidence(clauses,words,text=>changeEvidence.test(text)?8:0,!refs.length);
+    return (matches.length
+      ? '<p><strong>O que o documento informa sobre a mudança</strong></p><p>O texto registra a mudança abaixo. O Radar não tem outra versão para conferir o que mudou de forma independente.</p>'+renderRanked(matches.map(({cl})=>({cl,quotes:[cl.text]})))
+      : '<p><strong>Não há outra versão para comparar</strong></p><p>Não encontrei uma descrição da mudança nos trechos consultados. '+(refs.length?'Veja o trecho registrado:':'Selecione a cláusula ou mencione o assunto para localizar a redação.')+'</p>'+(refs.length?renderRanked(clauses.map(cl=>({cl,quotes:[cl.text]}))):'')
+    )+note;
+  }
+  const identityQuestion=/\b(?:quem (?:sao|e) (?:as partes|[ao] (?:contratante|contratad[oa]|fornecedor[ae]?))|quais (?:sao )?as partes|cnpj|cpf|signatari\w*)\b/.test(q);
+  const obligationQuestion=/\b(?:obrigac\w*|dever(?:es)?|responsab\w*)\b/g;
+  if(intent==='parties'&&identityQuestion&&q.search(obligationQuestion)!==-1){
+    const obligationWords=queryWords(q.replace(clauseReference,'').replace(obligationQuestion,''));
+    const identities=rankEvidence(clauses,[],identityScore,false);
+    const obligations=rankEvidence(clauses,obligationWords,obligationScore,!refs.length);
+    return renderFinding('Partes identificadas','Não encontrei a identificação das partes nos trechos consultados.',identities)+
+      renderFinding('Obrigações mencionadas','Não encontrei obrigações explícitas para essa pergunta nos trechos consultados.',obligations)+note;
+  }
+  const historical=intent==='eventDate'&&historicalDateTerm(q);
+  const intents={
+    deadline:['Prazo indicado no documento','Não encontrei um prazo explícito para esse assunto nos trechos consultados.',deadlineScore],
+    risk:['Consequências e condições previstas no texto','Não encontrei uma consequência expressa para essa pergunta. Isso não significa que não haja risco.',text=>riskEvidence.test(text)?8:0],
+    parties:['Partes e obrigações mencionadas no texto','Não encontrei um trecho que identifique as partes ou atribua essa obrigação.',identityQuestion?identityScore:obligationScore],
+    eventDate:['Data mencionada no documento','Não encontrei uma data explícita para esse assunto nos trechos consultados.',text=>eventDateScore(text,historical)],
+  };
+  if(intents[intent]){
+    const [title,missing,score]=intents[intent];
+    const ranked=rankEvidence(clauses,historical?[...words,historical]:words,score,!refs.length&&!identityQuestion,intent==='deadline'?deadlineSections:sections);
+    const activity=historical?relatedActivity([historical]):intent==='risk'?relatedActivity(words):'';
+    const relatedAlerts=intent==='risk'&&!mixed&&!words.length?alertAnswer(c,clauses,alerts):'';
+    return renderFinding(title,missing,intent==='eventDate'?ranked.slice(0,1):ranked)+activity+relatedAlerts+note;
+  }
+  const searchWords=intent==='search'&&/\banterior\b/.test(q)?[...words,'anterior']:words;
+  const ranked=clauses.map(cl=>{
+    const title=norm(cl.title),text=clauseContext(cl),plain=norm(text);
+    return {cl,text,score:searchWords.reduce((n,w)=>n+(title.includes(w)?3:plain.includes(w)?1:0),0)};
+  }).filter(r=>r.score||refs.length).sort((a,b)=>b.score-a.score).slice(0,3);
+  const activity=relatedActivity(words);
+  if(!ranked.length&&!activity&&!importReviewNote)return '<p>Não encontrei um trecho relacionado a essa pergunta no documento selecionado.</p><p>Tente mencionar uma cláusula ou um termo do texto, como “pagamento”, “rescisão” ou “dados”.</p>';
+  return (ranked.length?'<p><strong>Trechos relacionados à sua pergunta</strong></p>'+renderRanked(ranked.map(({cl,text})=>({cl,quotes:[text]}))):'')+activity+importReviewNote+note;
+}
 function ask(q){q=q.trim();if(!q)return;const c=getContract(ui.contract);ui.chat.push({role:'user',text:q},{role:'assistant',html:answer(q,c)});render();requestAnimationFrame(()=>{const el=document.getElementById('chat-messages');el.scrollTop=el.scrollHeight;document.getElementById('question').focus();});}
 function download(content,name,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 

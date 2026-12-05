@@ -39,11 +39,14 @@ conformidade. Os 12 contratos, 5 clientes, valores, trechos e 8 alertas iniciais
 são **dados fictícios**, não minutas nem recomendações jurídicas reais.
 
 O assistente **não usa IA generativa**. Sem provedor ou credencial configurado,
-ele faz busca local por termos e temas, devolve trechos literais com suas fontes
-e recusa perguntas sem correspondência. A cronologia separa movimentações
-registradas de datas explícitas `DD/MM/AAAA` encontradas no texto; não infere
-datas implícitas, causalidade ou fatos externos. O lembrete de importação é
-para conferir os dados cadastrados e não constitui análise jurídica.
+ele prioriza cláusulas indicadas e busca trechos sobre prazos, mudanças,
+consequências, partes e obrigações. As respostas citam o texto e indicam quando
+não há outra versão para comparar. A cronologia separa movimentações no Radar
+das datas explícitas no documento (como `DD/MM/AAAA`, `AAAA-MM-DD` ou
+“5 de março de 2026”), sem inferir datas, causalidade ou fatos externos.
+Novos documentos não recebem alertas jurídicos automaticamente e permanecem
+como “Não revisado”.
+O lembrete de importação serve apenas para conferir os dados cadastrados.
 
 ### Dados e privacidade
 

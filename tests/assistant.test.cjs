@@ -82,6 +82,338 @@ test('uploaded HTML and document text are escaped',()=>{
 });
 test('accented queries normalize consistently',()=>assert.equal(norm('Rescisão e Vigência'),'rescisao e vigencia'));
 
+const letter={
+  id:'letter',code:'CA-IMP-001',imported:true,
+  timeline:[{date:'2026-12-05',title:'Carta importada',text:'Texto disponível no Radar.'}],
+  clauses:[
+    {id:'p0',title:'Trecho 1',text:'Em 5 de março de 2026, a Aurora notificou a entrega incompleta. Em 5 de março de 2026, a fornecedora confirmou o recebimento.'},
+    {id:'p1',title:'Trecho 2',text:'CLÁUSULA 2 — Regularização. A fornecedora deverá regularizar a entrega até 15 de março de 2026.'},
+    {id:'p2',title:'Trecho 3',text:'CLÁUSULA 3 — Consequências. Se a fornecedora não regularizar a entrega no prazo, poderá ser aplicada multa de R$ 5.000.'},
+    {id:'p3',title:'Trecho 4',text:'CLÁUSULA 20 — Partes. Contratante: Aurora Ltda. Contratada: Fornecedora Brasil Ltda.'},
+  ],
+};
+const sources=html=>[...html.matchAll(/data-clause="([^"]+)"/g)].map(m=>m[1]);
+
+test('deadline questions phrased with quando cite the passage that sets the deadline, not an incidental reference',()=>{
+  const html=answer('Quando vence o prazo de regularização?',letter);
+  assert.match(html,/Prazo indicado no documento/);
+  assert.match(html,/deverá regularizar a entrega até 15 de março de 2026/);
+  assert.doesNotMatch(html,/Linha do tempo disponível|poderá ser aplicada multa/);
+  assert.deepEqual(sources(html),['p1']);
+  assert.match(html,/Fonte: Cláusula 2 · CA-IMP-001/);
+  assert.match(html,/data-action="source"/);
+});
+
+test('a generic deadline question does not require the source to literally say prazo',()=>{
+  const html=answer('Qual é o prazo?',letter);
+  assert.match(html,/Prazo indicado no documento/);
+  assert.match(html,/regularizar a entrega até 15 de março de 2026/);
+  assert.deepEqual(sources(html),['p1']);
+});
+
+test('current payment deadline excludes wording explicitly marked as superseded',()=>{
+  const c={...letter,clauses:[{id:'payment',title:'Cláusula 2',text:'Na versão anterior, o prazo de pagamento era de 30 dias. O pagamento será realizado em até 60 dias após a emissão da nota fiscal.'}]};
+  const html=answer('Qual é o prazo de pagamento?',c);
+  assert.match(html,/60 dias após a emissão/);
+  assert.doesNotMatch(html,/30 dias/);
+  assert.deepEqual(sources(html),['payment']);
+  assert.match(answer('O que mudou na cláusula 2?',c),/30 dias/);
+});
+
+test('a current deadline remains available when the same sentence also describes an older version',()=>{
+  for(const text of [
+    'Na versão anterior, o prazo de pagamento era de 30 dias; nesta versão, o pagamento será realizado em até 60 dias após a nota fiscal.',
+    'Na versão anterior, o prazo de pagamento era de 30 dias, mas pela nova redação o pagamento será realizado em até 60 dias após a nota fiscal.',
+  ]){
+    const c={...letter,clauses:[{id:'payment',title:'Cláusula 2',text}]};
+    const html=answer('Qual é o prazo de pagamento?',c);
+    assert.match(html,/60 dias após a nota fiscal/);
+    assert.doesNotMatch(html,/30 dias/);
+    assert.deepEqual(sources(html),['payment']);
+    assert.match(answer('O que mudou na cláusula 2?',c),/30 dias/);
+  }
+});
+
+test('numbered clause queries use exact legal numbers and never infer them from chunk numbers',()=>{
+  const html=answer('O que mudou na cláusula 2?',letter);
+  assert.match(html,/Não há outra versão para comparar/);
+  assert.match(html,/deverá regularizar a entrega/);
+  assert.doesNotMatch(html,/Fornecedora Brasil Ltda/);
+  assert.deepEqual(sources(html),['p1']);
+  const missing=answer('O que diz a cláusula 4?',letter);
+  assert.match(missing,/Não encontrei a cláusula 4/);
+  assert.deepEqual(sources(missing),[]);
+  const subclause={...letter,clauses:[...letter.clauses,{id:'sub',title:'Trecho 5',text:'CLÁUSULA 2.1 — A obrigação pode ser cumprida em duas etapas.'}]};
+  assert.deepEqual(sources(answer('O que diz a cláusula 2.1?',subclause)),['sub']);
+});
+
+test('numbered import clauses keep continuation paragraphs in scope until the next heading',()=>{
+  const c={...letter,clauses:[
+    {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.'},
+    {id:'p1',title:'Trecho 2',text:'A fornecedora deverá regularizar a entrega até 15 de março de 2026.'},
+    {id:'p2',title:'Trecho 3',text:'CLÁUSULA 3 — Renovação. O prazo de renovação é de 20 dias.'},
+  ]};
+  const html=answer('Qual é o prazo da cláusula 2?',c);
+  assert.match(html,/15 de março de 2026/);
+  assert.match(html,/Fonte: Cláusula 2 · CA-IMP-001/);
+  assert.doesNotMatch(html,/20 dias/);
+  assert.deepEqual(sources(html),['p1']);
+});
+
+test('an annex or a new section stops clause inheritance, including a heading within a stored chunk',()=>{
+  for(const texts of [
+    ['CLÁUSULA 2 — Regularização.','A remessa deve ocorrer até 15 de março de 2026.','Anexo I — Fiscalização','A inspeção ocorrerá até 20 de abril de 2026.'],
+    ['CLÁUSULA 2 — Regularização.\nA remessa deve ocorrer até 15 de março de 2026.\nSeção III — Fiscalização\nA inspeção ocorrerá até 20 de abril de 2026.'],
+  ]){
+    const c={...letter,clauses:texts.map((text,i)=>({id:'p'+i,title:'Trecho '+(i+1),text}))};
+    const html=answer('Qual é o prazo da cláusula 2?',c);
+    assert.match(html,/15 de março de 2026/);
+    assert.doesNotMatch(html,/20 de abril de 2026/);
+    assert.match(answer('Qual é o prazo?',c),/20 de abril de 2026/);
+  }
+});
+
+test('a paragraph starting with a party name remains within the clause, unlike a Parte heading',()=>{
+  const c={...letter,clauses:[
+    {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.'},
+    {id:'p1',title:'Trecho 2',text:'Parte A deverá regularizar a entrega até 15 de março de 2026.'},
+    {id:'p2',title:'Trecho 3',text:'Parte II — Fiscalização\nA inspeção ocorrerá até 20 de abril de 2026.'},
+  ]};
+  const html=answer('Qual é o prazo da cláusula 2?',c);
+  assert.match(html,/Parte A deverá regularizar a entrega até 15 de março de 2026/);
+  assert.doesNotMatch(html,/20 de abril de 2026/);
+  assert.deepEqual(sources(html),['p1']);
+});
+
+test('an ordinal Parte heading with an unpunctuated title ends the clause',()=>{
+  const c={...letter,clauses:[
+    {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.\nParte A deverá regularizar a entrega até 15 de março de 2026.\nPARTE II DAS OBRIGAÇÕES\nA inspeção deverá ocorrer até 20 de abril de 2026.'},
+  ]};
+  const html=answer('Qual é o prazo da cláusula 2?',c);
+  assert.match(html,/15 de março de 2026/);
+  assert.doesNotMatch(html,/20 de abril de 2026/);
+  assert.match(answer('Qual é o prazo?',c),/20 de abril de 2026/);
+});
+
+test('a section-like line with a sentence verb or a date remains within the clause',()=>{
+  for(const text of [
+    'Parte II do Anexo deverá ser entregue até 15 de março de 2026.',
+    'Parte II do Anexo será entregue em até 15 dias.',
+    'Parte II do Anexo: entrega até 15/03/2026.',
+  ]){
+    const c={...letter,clauses:[
+      {id:'p0',title:'Trecho 1',text:'CLÁUSULA 2 — Regularização.'},
+      {id:'p1',title:'Trecho 2',text},
+    ]};
+    const html=answer('Qual é o prazo da cláusula 2?',c);
+    assert.ok(html.includes(text));
+    assert.deepEqual(sources(html),['p1']);
+  }
+});
+
+test('removed or changed clause status appears before the quoted wording',()=>{
+  const {contracts,alerts}=seed();
+  const construction=contracts.find(c=>c.id==='ct4');
+  const guarantee=answer('O que diz a cláusula 6 sobre a garantia?',construction,[]);
+  assert.match(guarantee,/Cláusula excluída\.<\/strong> O trecho é da redação anterior\.<\/p><p>[^<]*5%/);
+  assert.deepEqual(sources(guarantee),['garantia']);
+  const payment=contracts.find(c=>c.id==='ct6');
+  const alert=alerts.find(a=>a.id==='a4');
+  const withoutHistory={...payment,clauses:payment.clauses.map(cl=>({...cl,previousVersion:undefined}))};
+  const question='Qual é o prazo de pagamento da cláusula 2?';
+  for(const html of [answer(question,payment,[]),answer(question,withoutHistory,[alert])]){
+    assert.match(html,/Cláusula alterada\.<\/strong><\/p><p>[^<]*60 dias/);
+    assert.deepEqual(sources(html),['pagamento']);
+  }
+});
+
+test('clause changes cite the current wording and separately stored previous wording',()=>{
+  const html=answer('O que mudou na cláusula 2?',seed().contracts[5]);
+  assert.match(html,/Redação atual e versão anterior registradas/);
+  assert.match(html,/60 dias após a emissão da nota fiscal/);
+  assert.match(html,/Versão anterior: Prazo de pagamento: 30 dias/);
+  assert.deepEqual(sources(html),['pagamento']);
+});
+
+test('risk questions quote the conditional penalty in an import and avoid inventing a risk without evidence',()=>{
+  const html=answer('Qual é o risco?',letter);
+  assert.match(html,/Se a fornecedora não regularizar a entrega no prazo, poderá ser aplicada multa de R\$ 5\.000/);
+  assert.deepEqual(sources(html),['p2']);
+  const missing=answer('Qual é o risco na cláusula 20?',letter);
+  assert.match(missing,/Isso não significa que não haja risco/);
+  assert.deepEqual(sources(missing),[]);
+  assert.deepEqual(sources(answer('Qual é o risco de compartilhar dados?',letter)),[]);
+});
+
+test('questions about parties and obligations cite identification and attribution rather than inferring from context',()=>{
+  const parties=answer('Quem são as partes?',letter);
+  assert.match(parties,/Aurora Ltda/);
+  assert.match(parties,/Fornecedora Brasil Ltda/);
+  assert.deepEqual(sources(parties),['p3']);
+  const obligation=answer('Quem deve regularizar a entrega?',letter);
+  assert.match(obligation,/A fornecedora deverá regularizar a entrega/);
+  assert.deepEqual(sources(obligation),['p1']);
+});
+
+test('combined parties and obligations questions cite evidence for both requests',()=>{
+  for(const question of ['Quem são as partes / obrigações?','Quem são as partes e quais são as obrigações?']){
+    const html=answer(question,letter);
+    assert.match(html,/Partes identificadas/);
+    assert.match(html,/Aurora Ltda/);
+    assert.match(html,/Fornecedora Brasil Ltda/);
+    assert.match(html,/Obrigações mencionadas/);
+    assert.match(html,/A fornecedora deverá regularizar a entrega/);
+    assert.deepEqual(sources(html),['p3','p1']);
+  }
+});
+
+test('timeline orders Portuguese and numeric dates and keeps separate events on the same day',()=>{
+  const c={...letter,clauses:[...letter.clauses,{id:'p4',title:'Trecho 5',text:'Em 2026-02-03, foi aberta a apuração. Em 4-2-2026, o prazo foi comunicado. Em 6.3.2026, enviamos o aviso. Em 31 de fevereiro de 2026, consta uma data inválida.'}]};
+  const html=answer('Mostre a linha do tempo do problema',c);
+  const events=['foi aberta a apuração','o prazo foi comunicado','notificou a entrega incompleta','confirmou o recebimento','enviamos o aviso','regularizar a entrega','Carta importada'];
+  let previous=-1;
+  for(const event of events){
+    const i=html.indexOf(event);
+    assert.ok(i>previous,event);
+    previous=i;
+  }
+  assert.doesNotMatch(html,/uma data inválida/);
+  assert.deepEqual(sources(html),['p4','p4','p0','p0','p4','p1']);
+  assert.match(html,/Movimentações registradas no Radar/);
+});
+
+test('timeline corrects the legacy letter import label without relabeling contract imports',()=>{
+  const timeline=[{date:'2026-12-05',title:'Carta importado',text:'Carta disponível.'},{date:'2026-12-06',title:'Contrato importado',text:'Contrato disponível.'}];
+  const html=answer('Mostre a linha do tempo',{...letter,timeline});
+  assert.match(html,/Carta importada/);
+  assert.match(html,/Contrato importado/);
+  assert.doesNotMatch(html,/Carta importado/);
+});
+
+test('asking when a specific event happened cites that event, not the general timeline',()=>{
+  const html=answer('Quando a fornecedora confirmou o recebimento?',letter);
+  assert.match(html,/Data mencionada no documento/);
+  assert.match(html,/confirmou o recebimento/);
+  assert.doesNotMatch(html,/notificou a entrega|Carta importada/);
+  assert.deepEqual(sources(html),['p0']);
+});
+
+test('a letter receipt date is not evidence of when it was sent',()=>{
+  for(const text of [
+    'A carta foi enviada e recebida em 5 de março de 2026.',
+    'A carta foi enviada. O destinatário confirmou o recebimento em 5 de março de 2026.',
+    'A carta foi enviada; em 5 de março de 2026, o destinatário confirmou o recebimento.',
+    'A carta, recebida em 5 de março de 2026, foi enviada por correio.',
+  ]){
+    const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text}]};
+    const html=answer('Quando a carta foi enviada?',c);
+    assert.match(html,/Não encontrei uma data explícita/);
+    assert.deepEqual(sources(html),[]);
+    assert.deepEqual(sources(answer('Quando a carta foi recebida?',c)),['p0']);
+  }
+  const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text:'Em 5 de março de 2026, enviamos a carta, recebida na semana seguinte.'}]};
+  assert.deepEqual(sources(answer('Quando a carta foi enviada?',c)),['p0']);
+});
+
+test('a comma-delimited aside does not steal the date from the signing event',()=>{
+  const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text:'O contrato foi recebido e em 2 de março de 2026, conforme combinado, assinou-se o instrumento.'}]};
+  const receipt=answer('Quando foi recebido o contrato?',c);
+  assert.match(receipt,/Não encontrei uma data explícita/);
+  assert.deepEqual(sources(receipt),[]);
+  const signature=answer('Quando foi assinado o contrato?',c);
+  assert.match(signature,/2 de março de 2026/);
+  assert.deepEqual(sources(signature),['p0']);
+});
+
+test('a new event after an aside can name its subject before the signing verb',()=>{
+  const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text:'O contrato foi recebido e em 2 de março de 2026, conforme combinado, o diretor assinou o instrumento.'}]};
+  assert.deepEqual(sources(answer('Quando foi recebido o contrato?',c)),[]);
+  const signature=answer('Quando foi assinado o contrato?',c);
+  assert.match(signature,/2 de março de 2026/);
+  assert.deepEqual(sources(signature),['p0']);
+});
+
+test('an aside or emphasis does not attach a coordinated signing date to the earlier receipt',()=>{
+  for(const text of [
+    'O contrato foi recebido e em 2 de março de 2026, de acordo com o combinado, o diretor assinou o instrumento.',
+    'O contrato foi recebido e foi só em 2 de março de 2026, conforme combinado, que o diretor assinou o instrumento.',
+  ]){
+    const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text}]};
+    assert.deepEqual(sources(answer('Quando foi recebido o contrato?',c)),[]);
+    assert.deepEqual(sources(answer('Quando foi assinado o contrato?',c)),['p0']);
+  }
+});
+
+test('explicit review points about a clause value include its open payment alert',()=>{
+  const {contracts,alerts}=seed();
+  const payment=contracts.find(c=>c.id==='ct6');
+  const html=answer('Pontos de revisão sobre o valor na cláusula 2',payment,alerts.filter(a=>a.contract===payment.id));
+  assert.match(html,/Prazo de pagamento alterado/);
+  assert.match(html,/Em aberto/);
+  assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+  assert.deepEqual(sources(html),['pagamento']);
+});
+
+test('a factual question mentioning review points cites the fact and adds the alert',()=>{
+  const payment=seed().contracts.find(c=>c.id==='ct6');
+  for(const question of [
+    'Para os pontos de revisão, qual é o valor mensal da cláusula 2?',
+    'Qual é o valor mensal da cláusula 2 e quais são os pontos de revisão?',
+    'Na cláusula 2, para os pontos de revisão, qual é o valor mensal?',
+  ]){
+    const html=answer(question,payment);
+    assert.match(html,/O valor mensal será de R\$ 24\.000/);
+    assert.match(html,/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
+    assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+    assert.equal([...html.matchAll(/data-action="alert"/g)].length,1);
+    assert.ok(html.indexOf('R$ 24.000')<html.indexOf('Prazo de pagamento alterado'));
+  }
+});
+
+test('mixed questions without a clause number add only the alerts for the cited evidence',()=>{
+  const {contracts,alerts}=seed();
+  const payment=contracts.find(c=>c.id==='ct6');
+  const paymentAlert=alerts.find(a=>a.id==='a4');
+  const unrelatedAlert={...paymentAlert,id:'duration-alert',clause:'vigencia',title:'Conferir aviso de rescisão'};
+  const html=answer('Qual é o prazo de pagamento e quais são os pontos de revisão?',payment,[paymentAlert,unrelatedAlert]);
+  assert.match(html,/Prazo indicado no documento/);
+  assert.match(html,/60 dias após a emissão da nota fiscal/);
+  assert.match(html,/data-action="source"[^>]*data-clause="pagamento"/);
+  assert.match(html,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+  assert.doesNotMatch(html,/data-id="duration-alert"/);
+});
+
+test('mixed deadline questions use normal deadline evidence and only the named clause alerts',()=>{
+  const {contracts,alerts}=seed();
+  const payment=contracts.find(c=>c.id==='ct6');
+  const paymentAlert=alerts.find(a=>a.id==='a4');
+  const durationAlert={...paymentAlert,id:'duration-alert',clause:'vigencia',title:'Conferir aviso de rescisão',change:'Exceção identificada'};
+  for(const question of [
+    'Para os pontos de revisão, até quando vale o prazo da cláusula 3?',
+    'Para os pontos de revisão, quantos dias de antecedência exige a cláusula 3?',
+  ]){
+    const html=answer(question,payment,[paymentAlert,durationAlert]);
+    assert.match(html,/Prazo indicado no documento/);
+    assert.match(html,/antecedência mínima de 30 dias/);
+    assert.match(html,/data-action="source"[^>]*data-clause="vigencia"/);
+    assert.match(html,/data-action="alert"[^>]*data-id="duration-alert" data-clause="vigencia"/);
+    assert.doesNotMatch(html,/data-id="a4"|Trechos relacionados à sua pergunta/);
+  }
+});
+
+test('review answers link to the specific alert, while document citations open only the cited clause',()=>{
+  const c=seed().contracts[5];
+  const review=answer('Quais pontos precisam de revisão?',c);
+  assert.match(review,/data-action="alert"[^>]*data-id="a4" data-clause="pagamento"/);
+  assert.match(review,/Fonte: Cláusula 2 · CT-2026-006/);
+  assert.match(answer('O que mudou na cláusula 2?',c),/data-action="source"[^>]*data-id="ct6" data-clause="pagamento"/);
+  const clause=c.clauses.find(cl=>cl.id==='pagamento');
+  const alerts=seed().alerts.filter(a=>a.contract===c.id);
+  assert.match(reviewClause(clause,alerts,true,alerts.find(a=>a.id==='a4')),/Trecho do alerta/);
+  assert.match(reviewClause(clause,alerts,true,null),/Trecho citado/);
+});
+
+
 test('contract import accepts Brazilian amounts without losing cents',()=>{
   for(const input of ['R$ 12.345,67','12345,67','12345.67']){
     const amount=parseMonthlyAmount(input);
@@ -158,7 +490,7 @@ test('event searches match import and receipt gender variations in existing port
   for(const title of ['Carta importado','Carta importada','Contrato importado']){
     const c={id:'x',code:'X',imported:true,clauses:[{id:'p0',title:'Trecho 1',text:'Conteúdo sem datas nem referência ao evento.'}],timeline:[{date:'2026-12-05',title,text:'Adicionado à carteira.'}]};
     const html=answer('Quando a carta foi importada?',c);
-    assert.ok(html.includes(title));assert.match(html,/05 de dez/);
+    assert.ok(html.includes(title==='Carta importado'?'Carta importada':title));assert.match(html,/05 de dez/);
   }
   assert.match(answer('Quando a carta foi recebida?',seed().contracts[0]),/24 de nov/);
 });
@@ -239,6 +571,16 @@ test('a pending import reminder supplements review answers without replacing doc
   const resolved=answer(reviewQuestion,imported.contract,[{...alert,resolved:true}]);
   assert.ok(resolved.includes(esc(reviewText)));
   assert.ok(!resolved.includes(alert.title));
+});
+
+test('asking about alerts after an import review reports no open alerts',()=>{
+  const data=seed();
+  let nextId=0;
+  const {contract,data:updated}=prepareImport(data,{text:'O pagamento vence no último dia útil do mês.',title:'Contrato de serviços',client:data.clients[0].id,kind:'Contrato'},'2026-12-05T00:00:00Z',()=>String(++nextId));
+  const reminder=updated.alerts.at(-1);
+  const html=answer('Quais são os alertas?',{...contract,reviewed:true},[{...reminder,resolved:true}]);
+  assert.match(html,/Não há alertas em aberto para este documento/);
+  assert.doesNotMatch(html,/Tente mencionar|Lembrete de importação pendente|data-action="alert"/);
 });
 
 test('mobile navigation exposes its open state and restores or moves focus',()=>{
