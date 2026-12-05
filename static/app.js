@@ -226,20 +226,22 @@ function deadlineScore(text){
   if(duration&&/\b(?:apos|a contar|dentro de|em)\b/.test(text))return 6;
   return 0;
 }
-const historicalEvent=/\b(?:assin|receb|importad|revisad|alterad|excluid|envi|notific)/g;
+const historicalEvent=/\b(assin|receb|importad|revisad|alterad|excluid|envi|notific)\w*/g;
 function historicalDateTerm(q){
   return /\b(?:quando|em que data|em qual data)\b/.test(q)&&!/\b(?:prazo\w*|venc\w*|pagar|pagamento|multa|rescis\w*|reajust\w*|devo|devemos|deve)\b/.test(q)
-    ?[...q.matchAll(historicalEvent)][0]?.[0]:null;
+    ?[...q.matchAll(historicalEvent)][0]?.[1]:null;
 }
 function eventDateScore(text,term){
   if(!term)return datesIn(text).length?8:0;
   const attributed=text.split(';').some(phrase=>{
     const events=[...phrase.matchAll(historicalEvent)];
     return dateMentions(phrase).some(({start,end})=>{
-      const distance=event=>Math.max(start-event.index-event[0].length,event.index-end,0);
-      const closest=events.reduce((nearest,event)=>Math.min(nearest,distance(event)),Infinity);
-      const candidates=events.filter(event=>distance(event)===closest);
-      return candidates.length&&candidates.every(event=>event[0]===term);
+      const nearby=events.map(event=>{
+        const gap=event.index<start?phrase.slice(event.index+event[0].length,start):phrase.slice(end,event.index);
+        return {term:event[1],boundaries:(gap.match(/[,()]/g)||[]).length,distance:gap.length};
+      }).sort((a,b)=>a.boundaries-b.boundaries||a.distance-b.distance);
+      const best=nearby[0];
+      return best?.term===term&&!nearby.some(event=>event.term!==term&&event.boundaries===best.boundaries&&event.distance===best.distance);
     });
   });
   return attributed?8:0;

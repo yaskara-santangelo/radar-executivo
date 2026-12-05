@@ -183,6 +183,7 @@ test('a letter receipt date is not evidence of when it was sent',()=>{
     'A carta foi enviada e recebida em 5 de março de 2026.',
     'A carta foi enviada. O destinatário confirmou o recebimento em 5 de março de 2026.',
     'A carta foi enviada; em 5 de março de 2026, o destinatário confirmou o recebimento.',
+    'A carta, recebida em 5 de março de 2026, foi enviada por correio.',
   ]){
     const c={...letter,clauses:[{id:'p0',title:'Trecho 1',text}]};
     const html=answer('Quando a carta foi enviada?',c);
